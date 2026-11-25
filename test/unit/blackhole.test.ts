@@ -10,3 +10,12 @@ test("createScene without WebGL does not throw and keeps __scene usable", () => 
   h.dispose();
   expect(window.__scene).toEqual({ frame: 0, state: "home", progress: 1, tier: "none" });
 });
+
+test("after dispose, setState and a second dispose leave __scene alone", () => {
+  const h = createScene(document.createElement("canvas"), "still");
+  h.dispose();
+  window.__scene = { frame: 7, state: "home", progress: 1, tier: "high" }; // a newer scene took over
+  h.setState("dive");
+  h.dispose();
+  expect(window.__scene).toEqual({ frame: 7, state: "home", progress: 1, tier: "high" });
+});

@@ -5,6 +5,8 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { TIER_CONFIG, type Tier } from "./tier";
 import { ORBIT_K } from "./orbit";
+import { easeInOutCubic, tween } from "./tween";
+import { diveValues, makeBlackout, makeStreaks, STREAK_DEPTH, warpValues } from "./transitions";
 
 export type SceneState = "home" | "warp" | "dive";
 
@@ -36,6 +38,7 @@ const diskVert = /* glsl */ `
   uniform float uSpin;
   uniform float uSize;
   uniform float uPixelRatio;
+  uniform float uDiskFade;
   varying vec3 vColor;
   void main() {
     // Mirrors orbitAngle() in orbit.ts.
@@ -50,7 +53,7 @@ const diskVert = /* glsl */ `
     vec3 dim = vec3(0.30, 0.38, 0.58);
     vec3 col = mix(hot, pink, smoothstep(0.0, 0.18, t));
     col = mix(col, dim, smoothstep(0.15, 0.75, t));
-    vColor = col * mix(0.9, 0.12, pow(t, 0.4)) * (0.5 + 0.5 * seed);
+    vColor = col * mix(0.9, 0.12, pow(t, 0.4)) * (0.5 + 0.5 * seed) * uDiskFade;
   }
 `;
 
@@ -85,7 +88,7 @@ function makeDisk(count: number) {
   const m = new THREE.ShaderMaterial({
     vertexShader: diskVert,
     fragmentShader: diskFrag,
-    uniforms: { uTime: { value: 0 }, uSpin: { value: 0 }, uSize: { value: 1.6 }, uPixelRatio: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uSpin: { value: 0 }, uSize: { value: 1.6 }, uPixelRatio: { value: 1 }, uDiskFade: { value: 1 } },
     blending: THREE.AdditiveBlending,
     transparent: true,
     depthWrite: false,
@@ -110,36 +113,52 @@ function makeStars(count: number) {
   );
 }
 
+// Eased amounts each state settles at; every visual value is a pure function of these two numbers.
+const TARGET: Record<SceneState, { warp: number; dive: number }> = {
+  home: { warp: 0, dive: 0 },
+  warp: { warp: 1, dive: 0 },
+  dive: { warp: 0, dive: 1 },
+};
+
 export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">): SceneHandle {
-  const cfg = TIER_CONFIG[tier];
-  let renderer: THREE.WebGLRenderer;
+  let renderer: THREE.WebGLRenderer | undefined;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: tier === "high" });
+    return liveScene(canvas, tier, renderer);
   } catch (e) {
-    // Context creation can fail even when detection said WebGL2 works; the page must still render.
+    // Context creation or scene setup can fail even when detection said WebGL2 works; the page must still render.
+    renderer?.dispose();
     console.warn("Black hole scene disabled:", e);
+    let disposed = false;
     return {
       setState(s) {
+        if (disposed) return;
         window.__scene.state = s;
         window.__scene.progress = 1;
       },
       dispose() {
+        if (disposed) return; // a later scene may own __scene by now
+        disposed = true;
         window.__scene = IDLE();
       },
     };
   }
+}
+
+function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, renderer: THREE.WebGLRenderer): SceneHandle {
+  const cfg = TIER_CONFIG[tier];
   renderer.setClearColor(0x000000, 0);
   const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
   renderer.setPixelRatio(dpr);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-  camera.position.set(0, 0, 13);
+  scene.add(camera); // so its child streaks render
 
   const hole = new THREE.Group(); // horizon + ring + disk; positioned upper-right in resize()
   scene.add(hole);
 
-  const horizon = new THREE.Mesh(new THREE.SphereGeometry(HORIZON_R, 48, 32), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+  const horizon = new THREE.Mesh(new THREE.SphereGeometry(HORIZON_R, 48, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true }));
   const wireSrc = new THREE.SphereGeometry(HORIZON_R * 1.01, 18, 12);
   const wire = new THREE.LineSegments(
     new THREE.WireframeGeometry(wireSrc),
@@ -156,10 +175,15 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
   hole.add(horizon, wire, ring, disk);
   const stars = makeStars(tier === "high" ? 1800 : 900);
   scene.add(stars);
+  const streaks = makeStreaks(tier === "high" ? 1500 : 600);
+  camera.add(streaks);
+  const blackout = makeBlackout();
+  scene.add(blackout);
 
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(dpr);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), cfg.bloom === "full" ? 1.0 : 0.55, 0, 0.3);
+  const baseBloom = cfg.bloom === "full" ? 1.0 : 0.55;
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), baseBloom, 0, 0.3);
   // Mute the widest blur mips: their haze would turn the black horizon grey.
   bloom.compositeMaterial.uniforms.bloomFactors!.value = [1.0, 0.8, 0.45, 0.12, 0.0];
   const output = new OutputPass();
@@ -172,6 +196,12 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
   let last = performance.now();
   let raf = 0;
   let dirty = true; // a frame is owed (matters for the still tier, which only draws on demand)
+  let disposed = false;
+  let homeZ = 13;
+  let warpAmt = 0;
+  let diveAmt = 0;
+  let from = { warp: 0, dive: 0 };
+  let clock = tween(0, 1, 0); // settled at load
   window.__scene = { frame: 0, state, progress: 1, tier };
 
   function resize() {
@@ -180,17 +210,43 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     camera.aspect = w / h;
-    camera.position.z = 13 / Math.sqrt(Math.min(camera.aspect, 1)); // back off in portrait so the hole isn't oversized; the disk may run off the sides
-    camera.updateProjectionMatrix();
+    homeZ = 13 / Math.sqrt(Math.min(camera.aspect, 1)); // back off in portrait so the hole isn't oversized; the disk may run off the sides
     // Upper-right on wide screens, centred above the fold on narrow ones.
     const wide = camera.aspect > 1.1;
     hole.position.set(wide ? Math.min(camera.aspect, 2) * 2.2 : 0, wide ? 1.4 : 4, 0);
   }
 
-  // Per-frame state update. Task 5 adds transition tweens here (driving progress).
-  function update(dtSec: number) {
+  function update(dtSec: number, now: number) {
     time += dtSec;
-    disk.material.uniforms.uTime!.value = time;
+    const k = clock.value(now);
+    const e = easeInOutCubic(k);
+    warpAmt = from.warp + (TARGET[state].warp - from.warp) * e;
+    diveAmt = from.dive + (TARGET[state].dive - from.dive) * e;
+    window.__scene.progress = k;
+    const wv = warpValues(warpAmt);
+    const dv = diveValues(diveAmt);
+
+    const du = disk.material.uniforms;
+    du.uTime!.value = time;
+    du.uDiskFade!.value = wv.diskFade;
+    horizon.material.opacity = wv.diskFade;
+    wire.material.opacity = 0.09 * wv.diskFade;
+    ring.material.opacity = wv.diskFade;
+    stars.material.opacity = 0.55 * wv.diskFade;
+    hole.visible = stars.visible = wv.diskFade > 0.001;
+
+    const su = streaks.material.uniforms;
+    su.uWarp!.value = wv.uWarp + dv.uWarp;
+    su.uLen!.value = wv.streakLen + dv.streakLen;
+    su.uTravel!.value = (su.uTravel!.value + (wv.speed + dv.speed) * dtSec) % STREAK_DEPTH;
+    streaks.visible = su.uWarp!.value > 0.001;
+
+    blackout.material.uniforms.uBlack!.value = dv.black;
+    blackout.visible = dv.black > 0;
+    camera.position.set(0, 0, homeZ).lerp(hole.position, dv.approach);
+    camera.fov = dv.fov;
+    camera.updateProjectionMatrix();
+    bloom.strength = baseBloom * dv.bloom;
   }
 
   function renderFrame() {
@@ -202,19 +258,20 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
   function tick(now: number) {
     raf = 0;
     if (document.hidden) return; // resumed by onVisibility
-    update(Math.min(Math.max(now - last, 0) / 1000, 0.1)); // clamp so a long stall doesn't jump the disk
+    update(Math.min(Math.max(now - last, 0) / 1000, 0.1), now); // clamp so a long stall doesn't jump the disk
     last = now;
     renderFrame();
     if (cfg.animated) raf = requestAnimationFrame(tick);
   }
 
   function start() {
-    if (raf) return;
+    if (raf || disposed) return;
     last = performance.now();
     raf = requestAnimationFrame(tick);
   }
 
   const onResize = () => {
+    if (disposed) return;
     resize();
     dirty = true;
     start();
@@ -230,13 +287,19 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
 
   return {
     setState(s) {
+      if (disposed) return;
+      // Retarget from the current interpolated amounts, so reversing or switching mid-transition never jumps.
       state = s;
+      from = { warp: warpAmt, dive: diveAmt };
+      clock = tween(0, 1, cfg.transitionMs);
       window.__scene.state = s;
-      window.__scene.progress = 1;
+      window.__scene.progress = cfg.transitionMs > 0 ? 0 : 1;
       dirty = true;
       start();
     },
     dispose() {
+      if (disposed) return; // a later scene may own __scene by now
+      disposed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       window.removeEventListener("resize", onResize);
