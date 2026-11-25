@@ -104,6 +104,8 @@ export const GEODESIC_GLSL = /* glsl */ `
       bg = vec4(fill * (1.0 - g.a) + g.rgb, 1.0);
     }
     col += T * bg.rgb;
-    return vec4(col, 1.0 - T * (1.0 - bg.a));
+    float alpha = 1.0 - T * (1.0 - bg.a);
+    vec4 shell = overlayGrid(ro, rd, false); // the faint grid shell sits in front of the gas
+    return vec4(col * (1.0 - shell.a) + shell.rgb, alpha + shell.a * (1.0 - alpha));
   }
 `;
