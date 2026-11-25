@@ -136,3 +136,17 @@ If the 2-week window gets tight, ship after task 4 or 5 and finish the rest live
 - **No commits or pushes.** Report what would be committed; the user commits and sets up the GitHub remote and Pages themselves.
 - Add to `tasks/lessons.md`: for UI or animation work, plan TDD unit tests in `test/` and real-browser e2e from the start; don't wait to be asked.
 - Save this design to `docs/superpowers/specs/2026-11-25-portfolio-blackhole-design.md` once out of plan mode.
+
+## Update 2026-11-25 (user feedback after first renders)
+- **Look:** the hero black hole must closely match the reference screenshot. That means:
+  - placement: upper-right, partly cropped by the right edge
+  - horizon: pure black, with a faint lat/long grid inside
+  - photon ring: thick, white-pink, all round the horizon
+  - disk: a wide, wispy, smoky volumetric cloud running left, crossing in front of the ring's lower half
+  - disk detail: thin elliptical orbit lines and scattered dust
+  - background: muted orange, red and teal nebula glows
+
+  Only the visual is recreated; nothing is taken from that site's name, logo or copy. The screen-space lensing pass becomes optional.
+- **Particles = interactive stars.** A star layer reacts to the pointer: stars are pushed away within about 120px and spring back, with slight parallax. The Particles toggle only shows or hides this layer (`SceneHandle.setParticles`) and no longer turns the 3D scene off. With no WebGL the toggle is disabled.
+- **Disk motion only on the high tier.** `TIER_CONFIG.low.spin` is 0, so the disk spins only on strong GPUs.
+- The tasks were re-cut to match: Task 6 is "match the reference look", the new Task 9 is "interactive stars, toggle semantics and the downgrade probe", and Task 7 (e2e) runs last.
