@@ -7,6 +7,7 @@ import { createRaymarch, type TraceView } from "./raymarch";
 import { placement, projection } from "./raymarch/math";
 import { createPost } from "./raymarch/post";
 import { createShards } from "./shards";
+import { postPixelRatio } from "./raymarch/overlay-math";
 
 export type SceneState = "home" | "warp" | "dive";
 
@@ -147,6 +148,8 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   // Interactive star layer ("particles" toggle).
   const layer = createInteractiveStars({ count: tier === "high" ? 1500 : 600, animated: moving });
   scene.add(layer.object);
+  // the scene draws into the post chain at postPixelRatio, so point sizes must use it, not the screen dpr
+  (layer.object.material as THREE.ShaderMaterial).uniforms.uPixelRatio!.value = postPixelRatio(dpr);
   const pointer: Pointer = { x: 0, y: 0, active: false };
   const onPointer = (e: PointerEvent) => Object.assign(pointer, { x: e.clientX, y: e.clientY, active: true });
   // pointerout with no relatedTarget = the pointer left the window (touch fires it after a finger lifts).

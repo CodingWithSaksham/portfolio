@@ -4,12 +4,9 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { GRAIN_FPS, postPixelRatio } from "./overlay-math";
+import { GRAIN_AMP, grainFrame, postPixelRatio, SCAN_AMP, SCAN_PERIOD } from "./overlay-math";
 
-const BLOOM = 0.2;
-const SCAN_PERIOD = 3; // CSS px
-const SCAN_AMP = 0.13;
-const GRAIN_AMP = 0.045;
+const BLOOM = 0.12;
 const VIGNETTE = 0.38;
 
 /** Final grade, run at canvas size: ring brushing, scanlines, grain, vignette. Mirrors overlay-math.ts (the GLSL hash differs from the TS one). */
@@ -53,7 +50,7 @@ const gradeShader = {
 
       // brushed concentric streaks on the bright gas around the hole
       float rr = length(vec2(css.x, uCss.y - css.y) - uHole.xy);
-      float band = smoothstep(0.9 * uHole.z, 1.1 * uHole.z, rr) * (1.0 - smoothstep(3.5 * uHole.z, 5.0 * uHole.z, rr));
+      float band = smoothstep(0.9 * uHole.z, 1.1 * uHole.z, rr) * (1.0 - smoothstep(1.3 * uHole.z, 1.6 * uHole.z, rr));
       float brush = (ringStreak(rr * 0.6) - 0.5) * (0.7 + 0.6 * ringStreak(rr * 0.11 + 9.0));
       c.rgb *= 1.0 + 0.3 * brush * band * uRing * smoothstep(0.3, 0.75, lum);
 
@@ -61,11 +58,15 @@ const gradeShader = {
       float wave = 0.5 + 0.5 * cos(6.2831853 * css.y / ${SCAN_PERIOD.toFixed(1)});
       c.rgb *= 1.0 - ${SCAN_AMP.toFixed(3)} * smoothstep(0.25, 0.85, lum) * (1.0 - wave);
 
+      // vignette and grain are coverage (premultiplied, over black / white specks), so they also reach the transparent backdrop
       vec2 q = (vUv - 0.5) * vec2(uCss.x / uCss.y, 1.0);
-      c.rgb *= 1.0 - ${VIGNETTE.toFixed(2)} * smoothstep(0.45, 1.15, length(q));
-
-      // grain scales with alpha so empty (transparent) areas stay empty
-      c.rgb += (hash(floor(css * 1.0) + uGrain * vec2(17.0, 31.0)) - 0.5) * ${GRAIN_AMP.toFixed(3)} * c.a * (0.4 + 0.6 * smoothstep(0.0, 0.25, lum));
+      float vg = ${VIGNETTE.toFixed(2)} * smoothstep(0.45, 1.15, length(q));
+      c.rgb *= 1.0 - vg;
+      c.a += vg * (1.0 - c.a);
+      float gr = hash(floor(css) + uGrain * vec2(17.0, 31.0)) - 0.5;
+      float gk = abs(gr) * ${GRAIN_AMP.toFixed(3)} * (0.5 + 0.5 * smoothstep(0.0, 0.25, lum)) * (1.0 - c.a);
+      c.rgb += max(sign(gr), 0.0) * gk;
+      c.a += gk;
       gl_FragColor = c;
     }
   `,
@@ -104,7 +105,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     render(boost: number, fx: { time: number; animated: boolean; ring: number }) {
       bloom.strength = BLOOM * boost;
       grade.uniforms.uRing!.value = fx.ring;
-      grade.uniforms.uGrain!.value = fx.animated ? Math.floor(fx.time * GRAIN_FPS) % 997 : 0;
+      grade.uniforms.uGrain!.value = grainFrame(fx.time, fx.animated);
       composer.render();
     },
     dispose() {

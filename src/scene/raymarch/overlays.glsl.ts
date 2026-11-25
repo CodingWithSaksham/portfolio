@@ -52,7 +52,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
       float mask = 1.0;
       if (km == 1.0) mask = step(fract(ph * rk * 3.0), 0.7); // dashed
       if (km == 3.0) mask = step(fract(ph * rk * 9.0), 0.25); // dotted
-      float a = (0.15 - 0.05 * k / (ORBIT_N - 1.0)) * line * mask;
+      float a = (0.08 - 0.025 * k / (ORBIT_N - 1.0)) * line * mask;
       vec3 col = vec3(0.86, 0.9, 1.0);
       if (mod(k, 2.0) > 0.5) { // riders on the odd lines, Keplerian
         float ang = hash12(vec2(k, 3.3)) * OV_TAU + 4.0 * pow(rk, -1.5) * t;
