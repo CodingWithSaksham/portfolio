@@ -2,12 +2,30 @@ import { useEffect, useRef } from "react";
 import { createScene, type SceneHandle, type SceneState } from "./scene/blackhole";
 import { shouldDowngrade, type Tier } from "./scene/tier";
 
-const PROBE_MS = 2000;
+const PROBE_SAMPLES = 30; // shouldDowngrade's minimum
+const PROBE_CAP_MS = 6000; // shortcut: below ~5 fps the cap ends the probe with < 30 samples and no downgrade; raise the cap if that matters
 const PROBE_SKIP = 10; // first frames include shader compiles
 
 /** Tier to switch to after the frame-time probe: "low" only for an unforced, slow "high". */
 export function downgradeTo(tier: Tier, forced: boolean, frameTimesMs: number[]): Tier {
   return tier === "high" && !forced && shouldDowngrade(frameTimesMs) ? "low" : tier;
+}
+
+/** Frame-time probe: feed each rAF delta; returns the tier to use once it has seen enough, else null. */
+export function createProbe(tier: Tier, forced: boolean) {
+  const deltas: number[] = [];
+  let elapsed = 0;
+  let frames = 0;
+  return (d: number): Tier | null => {
+    if (++frames > PROBE_SKIP && d < 1000) {
+      // d >= 1000 means the tab was hidden or stalled; not a frame-rate signal
+      deltas.push(d);
+      elapsed += d;
+    }
+    // End on sample count so slow devices still reach shouldDowngrade's 30-sample minimum; the cap stops a stalling probe.
+    if (deltas.length < PROBE_SAMPLES && elapsed < PROBE_CAP_MS) return null;
+    return downgradeTo(tier, forced, deltas);
+  };
 }
 
 export function SceneCanvas({
@@ -43,25 +61,17 @@ export function SceneCanvas({
 
   useEffect(() => {
     if (tier !== "high" || forced || probed.current) return;
-    const deltas: number[] = [];
+    const frame = createProbe(tier, forced);
     let raf = 0;
     let last = 0;
-    let elapsed = 0;
-    let frames = 0;
     const step = (now: number) => {
-      const d = last ? now - last : 0;
+      const next = frame(last ? now - last : 0);
       last = now;
-      if (++frames > PROBE_SKIP && d < 1000) {
-        // d >= 1000 means the tab was hidden or stalled; not a frame-rate signal
-        deltas.push(d);
-        elapsed += d;
-      }
-      if (elapsed < PROBE_MS) {
+      if (!next) {
         raf = requestAnimationFrame(step);
         return;
       }
       probed.current = true;
-      const next = downgradeTo(tier, forced, deltas);
       if (next !== tier) onDowngrade(next);
     };
     raf = requestAnimationFrame(step);
