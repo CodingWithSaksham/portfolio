@@ -133,7 +133,7 @@ test("portfolio panel shows My role and credit", () => {
   setUrl("?tier=none", "#portfolio");
   render(<App />);
   expect(screen.getByText(/My role/i)).toBeTruthy();
-  expect(screen.getByText(/Built with TODO: collaborator names/)).toBeTruthy();
+  expect(screen.getByText(/Built with Saksham Mishra and Kunsh/)).toBeTruthy();
 });
 
 test("panel heading takes focus on open", () => {

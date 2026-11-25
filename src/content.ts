@@ -33,13 +33,15 @@ export const services = [
 export const projects = [
   {
     name: "sat-drive",
-    problem: "TODO: the problem it solves",
+    problem:
+      "Event organisers upload many photos, and attendees should see only the ones they appear in, without anyone tagging faces by hand.",
     solution:
-      "Go microservices (auth, events) hand work to a Python face-recognition worker through SQS. Terraform on AWS provisions the ALB, auto-scaling groups including GPU instances, SQS, IAM and SSM, with CI on top.",
+      "Go microservices (auth, events) hand photo jobs to a Python face-recognition worker through SQS; browsers upload straight to object storage with signed URLs. Terraform on AWS provisions the ALB, app and face auto scaling groups (GPU optional), SQS, IAM and SSM, with CI on top.",
     result: "TODO: real numbers",
-    myRole: "TODO: exactly what I built",
-    credit: "Built with TODO: collaborator names",
-    tech: ["Go", "Python", "AWS", "Terraform", "SQS"],
+    myRole:
+      "Most of the repo: about 90% of commits, including the face-recognition worker, event-service, auth-service, the Terraform AWS deploy and CI.",
+    credit: "Built with Saksham Mishra and Kunsh",
+    tech: ["Go", "Python", "AWS", "Terraform", "SQS", "Postgres", "Redis", "Docker"],
     repoUrl: "TODO",
   },
 ];
