@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { DISK_GLSL } from "./disk.glsl";
 import { GEODESIC_GLSL } from "./geodesic.glsl";
 import { OVERLAYS_GLSL } from "./overlays.glsl";
-import { B_CRIT } from "./math";
+import { B_CRIT, nextBandRows } from "./math";
 
 export interface RaymarchOpts {
   steps: number;
@@ -105,19 +105,29 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
   display.frustumCulled = false;
   display.renderOrder = 5; // over the interactive stars, so the shadow and gas hide the ones behind the hole
 
-  let bufW = 1;
-  let bufH = 1;
+  let cssW = 1;
+  let cssH = 1;
   let scale = 1;
   let row = 0; // progressive cursor, rows done from the top
   let bandRows = 16;
+  let minDelta = Infinity; // fastest rAF delta seen: the display's frame interval
+
+  // Compile off the main thread where the browser can (KHR_parallel_shader_compile), so the first trace doesn't freeze the page.
+  // The target is bound so the compiled program matches the render-target variant used by draw().
+  let ready = false;
+  renderer.setRenderTarget(target);
+  renderer
+    .compileAsync(traceMesh, traceCam)
+    .catch(() => {}) // a failed compile surfaces at draw time, as before
+    .finally(() => (ready = true));
+  renderer.setRenderTarget(null);
 
   function resizeTarget() {
-    const w = Math.max(1, Math.round(bufW * scale));
-    const h = Math.max(1, Math.round(bufH * scale));
-    if (w === target.width && h === target.height) return false;
+    const w = Math.max(1, Math.round(cssW * scale));
+    const h = Math.max(1, Math.round(cssH * scale));
+    if (w === target.width && h === target.height) return;
     target.setSize(w, h);
     row = 0;
-    return true;
   }
 
   function draw() {
@@ -131,15 +141,15 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
 
   return {
     display,
-    /** Drawing-buffer size in pixels. Returns true when the traced resolution changed (a progressive trace restarts). */
+    /** Viewport size in CSS pixels: the traced resolution is this times the scale, independent of device pixel ratio. A real change restarts a still frame. */
     setSize(w: number, h: number) {
-      bufW = w;
-      bufH = h;
-      return resizeTarget();
+      cssW = w;
+      cssH = h;
+      resizeTarget();
     },
     setScale(s: number) {
       scale = s;
-      return resizeTarget();
+      resizeTarget();
     },
     setView(v: TraceView, time: number) {
       uniforms.uTime.value = time;
@@ -152,21 +162,25 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
       showMat.uniforms.uFade!.value = f;
       display.visible = f > 0.001;
     },
-    /** Trace the whole frame (animated tier). */
+    /** Trace the whole frame (animated tier). Returns false while the shader is still compiling. */
     renderFull() {
+      if (!ready) return false;
       target.scissorTest = false;
       draw();
+      return true;
     },
     /**
-     * Trace the next horizontal band of a still frame. `lastFrameMs` (the rAF delta) sizes the band so a
-     * frame stays near ~8 ms of tracing. Returns true when this call finished the frame.
+     * Trace the next horizontal band of a still frame, sized from `lastFrameMs` (the rAF delta) to stay within
+     * about one frame's spare time. Returns true when this call finished the frame.
      */
     renderBand(lastFrameMs: number) {
       const H = target.height;
-      if (row >= H) return false;
-      // shortcut: WebGL2 has no portable GPU timer, so the rAF delta stands in for the band's cost.
-      if (lastFrameMs > 24) bandRows = Math.max(4, Math.floor(bandRows * 0.7));
-      else if (lastFrameMs < 18) bandRows = Math.ceil(bandRows * 1.25);
+      if (!ready || row >= H) return false;
+      // The first delta after (re)starting the loop can be a partial interval; no display refreshes faster than 4 ms.
+      if (lastFrameMs >= 4) {
+        minDelta = Math.min(minDelta, lastFrameMs);
+        bandRows = nextBandRows(bandRows, lastFrameMs, minDelta, Math.ceil(H / 8));
+      }
       const rows = Math.min(bandRows, H - row);
       target.scissor.set(0, H - row - rows, target.width, rows);
       target.scissorTest = true;
@@ -177,10 +191,6 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
     get pending() {
       return row < target.height;
     },
-    /** Start the progressive still frame over. */
-    restart() {
-      row = 0;
-    },
     dispose() {
       target.dispose();
       quad.dispose();
@@ -189,5 +199,3 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
     },
   };
 }
-
-export type Raymarch = ReturnType<typeof createRaymarch>;

@@ -32,8 +32,10 @@ const FOV = 50;
 
 // Traced camera, in r_s units: far enough to look near-orthographic, like the reference.
 const TRACE_DIST = 40;
-const ELEVATION = THREE.MathUtils.degToRad(18); // above the disk plane (~78 deg from face-on)
-const ROLL = THREE.MathUtils.degToRad(8); // the near disk edge slants down to the right
+// 72 deg from face-on, steeper than the breakdown's 75-80: measured on the reference, the near band (0.413-0.489) and lower arc
+// (0.524-0.572) line up best at 18 deg (0.399-0.483, 0.533-0.582); 15 deg puts the band at 0.392-0.469 and 12 deg at the shadow's centre.
+const ELEVATION = THREE.MathUtils.degToRad(18); // above the disk plane
+const ROLL = THREE.MathUtils.degToRad(6); // the near disk edge slants down to the right
 
 /** Traced view for an aspect and dive amount: the camera looks at the hole and flies in as `dive` → 1. */
 function traceView(aspect: number, dive: number): TraceView {
@@ -157,8 +159,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     const f = placement(camera.aspect);
     const halfH = CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
     holeWorld.set((2 * f.x - 1) * halfH * camera.aspect, (1 - 2 * f.y) * halfH, 0);
-    const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
-    rm.setSize(buf.x, buf.y); // a real size change restarts a still frame
+    rm.setSize(w, h); // CSS pixels: a HiDPI screen doesn't multiply the tracing cost
     if (!cfg.animated) rm.setView(traceView(camera.aspect, 0), 0);
   }
 
@@ -192,12 +193,17 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     if (prebaked || !rm.display.visible) return;
     if (cfg.animated) {
       rm.setView(traceView(camera.aspect, diveAmt), time); // the dive flies the traced camera into the hole
-      rm.renderFull();
-      window.__scene.traced++;
-    } else if (clock.done(now) && rm.renderBand(dtMs)) {
-      window.__scene.traced++;
+      if (rm.renderFull()) window.__scene.traced++;
+      return;
     }
+    // A tween that doesn't move anything (e.g. "home" at load) must not hold the still frame back.
+    const still = from.warp === TARGET[state].warp && from.dive === TARGET[state].dive;
+    if ((still || clock.done(now)) && rm.renderBand(dtMs)) window.__scene.traced++;
   }
+
+  // A frame is owed: on demand for the still tier, and until a still trace is done.
+  let dirty = true;
+  const owed = () => dirty || (!prebaked && !cfg.animated && rm.pending && rm.display.visible);
 
   function tick(now: number) {
     raf = 0;
@@ -213,9 +219,6 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     window.__scene.frame++;
     if (moving || owed()) raf = requestAnimationFrame(tick);
   }
-  // A frame is owed: on demand for the still tier, and until a still trace is done.
-  let dirty = true;
-  const owed = () => dirty || (!prebaked && !cfg.animated && rm.pending && rm.display.visible);
 
   function start() {
     if (raf || disposed) return;

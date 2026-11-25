@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { B_CRIT, nextScale, placement, projection, SCALE_LADDER, traceRay, type V3 } from "../../src/scene/raymarch/math";
+import { B_CRIT, nextBandRows, nextScale, placement, projection, SCALE_LADDER, traceRay, type V3 } from "../../src/scene/raymarch/math";
 
 const len = (v: V3) => Math.hypot(v[0], v[1], v[2]);
 const angle = (a: V3, b: V3) => Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (len(a) * len(b)));
@@ -87,4 +87,16 @@ test("scale ladder: keep when fast, step down when slow, null at the bottom", ()
   // Far too slow jumps rungs: pixel cost scales with scale^2.
   expect(nextScale(0.75, 5)).toBe(0.4);
   expect(nextScale(0.75, 15)).toBe(0.5);
+});
+
+test("band pacing: grows while frames stay at the fastest delta seen, shrinks once they drop, within bounds", () => {
+  const vsync = 1000 / 120;
+  expect(nextBandRows(16, vsync, vsync, 200)).toBe(20); // fits in a frame: grow
+  expect(nextBandRows(16, vsync * 1.05, vsync, 200)).toBe(20);
+  expect(nextBandRows(16, vsync * 1.3, vsync, 200)).toBe(16); // in between: hold
+  expect(nextBandRows(16, vsync * 2, vsync, 200)).toBe(11); // a dropped frame: shrink
+  expect(nextBandRows(190, vsync, vsync, 200)).toBe(200); // capped
+  expect(nextBandRows(4, 500, vsync, 200)).toBe(4); // floor
+  // Relative, not absolute: at 120 Hz a 16.7 ms frame is already a dropped frame.
+  expect(nextBandRows(16, 16.7, vsync, 200)).toBeLessThan(16);
 });

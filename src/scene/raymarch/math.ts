@@ -79,6 +79,17 @@ export function projection(aspect: number, dist: number, dive: number) {
   return { shiftX: (2 * f.x - 1) * ease, shiftY: (1 - 2 * f.y) * ease, tanX, tanY: tanX / aspect };
 }
 
+/**
+ * Rows for the next band of a progressive still frame, from the last rAF delta. Relative to the fastest delta seen
+ * (the display's frame interval): grow while frames still land on it, shrink once they drop. WebGL2 has no portable
+ * GPU timer, so frame pacing stands in for the band's cost; `cap` keeps any one band small.
+ */
+export function nextBandRows(rows: number, deltaMs: number, minDeltaMs: number, cap: number): number {
+  if (deltaMs <= minDeltaMs * 1.1) rows = Math.ceil(rows * 1.25);
+  else if (deltaMs > minDeltaMs * 1.5) rows = Math.floor(rows * 0.7);
+  return Math.min(Math.max(rows, 4), cap);
+}
+
 /** Render-scale ladder for the animated tier. */
 export const SCALE_LADDER = [0.75, 0.6, 0.5, 0.4] as const;
 const TARGET_FPS = 30;

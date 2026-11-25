@@ -122,6 +122,14 @@ for (const tier of ["low", "still"]) {
   });
 }
 
+test("unforced on a software renderer: prebaked still, no ray tracing", async () => {
+  await open("");
+  await runningFrames();
+  await sleep(1000);
+  expect(await html("data-scene-still")).toBe("prebaked");
+  expect(await traced()).toBe(0);
+});
+
 test("high tier keeps ray tracing", async () => {
   await open("?tier=high");
   await driver.wait(async () => (await traced()) > 2, 20000, "never traced");
