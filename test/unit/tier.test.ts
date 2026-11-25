@@ -32,8 +32,9 @@ test("width boundary", () => {
 test("shouldDowngrade", () => {
   expect(shouldDowngrade(Array(29).fill(100))).toBe(false);
   expect(shouldDowngrade(Array(30).fill(16.7))).toBe(false);
-  expect(shouldDowngrade(Array(30).fill(25))).toBe(true);
-  expect(shouldDowngrade(Array(30).fill(1000 / 45))).toBe(false);
+  expect(shouldDowngrade(Array(30).fill(25))).toBe(false); // 40 fps
+  expect(shouldDowngrade(Array(30).fill(32))).toBe(false);
+  expect(shouldDowngrade(Array(30).fill(34))).toBe(true);
 });
 
 test("TIER_CONFIG values", () => {

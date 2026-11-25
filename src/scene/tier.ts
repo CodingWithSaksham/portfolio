@@ -53,7 +53,7 @@ export function readTierEnv(): TierEnv {
 export function shouldDowngrade(frameTimesMs: number[]): boolean {
   if (frameTimesMs.length < 30) return false;
   const avg = frameTimesMs.reduce((a, b) => a + b, 0) / frameTimesMs.length;
-  return 1000 / avg < 45;
+  return 1000 / avg < 30;
 }
 
 export const TIER_CONFIG: Record<

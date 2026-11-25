@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createProbe, downgradeTo } from "../../src/SceneCanvas";
 import type { Tier } from "../../src/scene/tier";
 
-const slow = Array(60).fill(33); // ~30 fps
+const slow = Array(60).fill(40); // 25 fps
 const fast = Array(60).fill(16); // ~60 fps
 
 test("downgradeTo: high and slow, not forced -> low", () => {

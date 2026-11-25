@@ -81,7 +81,7 @@ test("with tier none the toggle is disabled", () => {
   expect(btn.getAttribute("aria-disabled")).toBe("true");
   expect(btn.getAttribute("title")).toBe("Needs WebGL");
   fireEvent.click(btn);
-  expect(btn.getAttribute("aria-pressed")).toBe("true");
+  expect(btn.getAttribute("aria-pressed")).toBe("false");
   expect(localStorage.getItem("particles")).toBeNull();
 });
 
@@ -150,4 +150,31 @@ test("no text contains SLX", () => {
     go(h);
     expect(container.textContent).not.toMatch(/SLX/i);
   }
+});
+
+test("closing a panel restores focus to the opener", () => {
+  setUrl("?tier=none");
+  render(<App />);
+  const link = screen.getByRole("link", { name: "SERVICES" });
+  link.focus();
+  go("#services");
+  expect(document.activeElement?.tagName).toBe("H2");
+  go("");
+  expect(document.activeElement).toBe(link);
+});
+
+test("contacts are links; repo is a link only when it is not a TODO", () => {
+  setUrl("?tier=none", "#clients");
+  render(<App />);
+  expect(screen.getByRole("link", { name: /TODO: email/ }).getAttribute("href")).toBe("mailto:TODO@example.com");
+  expect(screen.getByRole("link", { name: /TODO: GitHub/ }).getAttribute("href")).toBe("https://github.com/TODO");
+  go("#portfolio");
+  expect(screen.queryByRole("link", { name: "TODO" })).toBeNull();
+  expect(screen.getByText(/Repo: TODO/)).toBeTruthy();
+});
+
+test("hero makes no client claim", () => {
+  setUrl("?tier=none");
+  render(<App />);
+  expect(document.body.textContent).not.toMatch(/for startups/);
 });

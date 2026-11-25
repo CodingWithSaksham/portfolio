@@ -41,7 +41,7 @@ The freelancing plan (`../PLAN.md`, Phase 2) needs a portfolio site that wins fi
   2. `prefers-reduced-motion` gives `still`.
   3. `WEBGL_debug_renderer_info` naming a software renderer (SwiftShader, llvmpipe) gives `low`.
   4. A touch screen or a viewport under 768px gives `low`.
-  5. Otherwise `high`, then a frame-time probe over the first ~2 s downgrades to `low` if the average is under 45 fps.
+  5. Otherwise `high`, then a frame-time probe over the first ~2 s downgrades to `low` if the average is under 30 fps.
 
   `?tier=high|low|still|none` overrides the result, for testing. If the probe downgrades the tier, the scene is rebuilt once at `low`.
 - `src/scene/blackhole.ts`: `createScene(canvas, tier)` returns `{ setState(state), dispose() }`.

@@ -3,7 +3,7 @@
 export const hero = {
   headline: "Backend developer: Python, Go, AWS",
   pitch:
-    "I'm a 3rd-year student in India who builds backends and cloud infrastructure for startups. I interned at Maruti Suzuki and now take on freelance projects alongside college.",
+    "I'm a 3rd-year student in India who builds backends and cloud infrastructure. I interned at Maruti Suzuki and now take on freelance projects alongside college.",
   cta: { label: "Work with me", href: "#clients" },
 };
 
@@ -62,9 +62,9 @@ export const workWithMe = {
     "Build with regular updates until it ships.",
   ],
   contacts: [
-    { label: "Email", value: "TODO: email" },
-    { label: "WhatsApp", value: "TODO: WhatsApp" },
-    { label: "LinkedIn", value: "TODO: LinkedIn" },
-    { label: "GitHub", value: "TODO: GitHub" },
+    { label: "Email", value: "TODO: email", href: "mailto:TODO@example.com" },
+    { label: "WhatsApp", value: "TODO: WhatsApp", href: "https://wa.me/TODO" },
+    { label: "LinkedIn", value: "TODO: LinkedIn", href: "https://www.linkedin.com/in/TODO" },
+    { label: "GitHub", value: "TODO: GitHub", href: "https://github.com/TODO" },
   ],
 };

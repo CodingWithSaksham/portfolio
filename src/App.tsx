@@ -34,7 +34,13 @@ const PANELS: { id: Exclude<Section, "home">; label: string }[] = [
 
 function Panel({ id, title, tier, children }: { id: string; title: string; tier: Tier; children: React.ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    heading.current?.focus();
+    return () => {
+      if (prev?.isConnected) prev.focus();
+    };
+  }, []);
   const delay = tier === "none" ? 0 : TIER_CONFIG[tier].transitionMs;
   return (
     <section
@@ -105,7 +111,7 @@ export function App() {
           <button
             type="button"
             className="toggle"
-            aria-pressed={particles}
+            aria-pressed={tier !== "none" && particles}
             aria-disabled={tier === "none" || undefined}
             title={tier === "none" ? "Needs WebGL" : undefined}
             onClick={toggle}
@@ -158,7 +164,9 @@ export function App() {
                   </dl>
                   <p className="muted">{p.credit}</p>
                   <p className="tech">{p.tech.join(" · ")}</p>
-                  <p className="muted">Repo: {p.repoUrl}</p>
+                  <p className="muted">
+                    Repo: {p.repoUrl.startsWith("TODO") ? p.repoUrl : <a href={p.repoUrl}>{p.repoUrl}</a>}
+                  </p>
                 </article>
               ))}
             </div>
@@ -186,7 +194,9 @@ export function App() {
               {workWithMe.contacts.map((c) => (
                 <li key={c.label}>
                   <strong>{c.label}</strong>
-                  <span className="muted">{c.value}</span>
+                  <a className="muted" href={c.href}>
+                    {c.value}
+                  </a>
                 </li>
               ))}
             </ul>
