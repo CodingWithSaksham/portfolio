@@ -58,7 +58,7 @@ const diskFrag = /* glsl */ `
   varying vec3 vColor;
   void main() {
     float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.0, d);
+    float a = 1.0 - smoothstep(0.0, 0.5, d);
     gl_FragColor = vec4(vColor * a, a);
   }
 `;
@@ -112,7 +112,22 @@ function makeStars(count: number) {
 
 export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">): SceneHandle {
   const cfg = TIER_CONFIG[tier];
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: tier === "high" });
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: tier === "high" });
+  } catch (e) {
+    // Context creation can fail even when detection said WebGL2 works; the page must still render.
+    console.warn("Black hole scene disabled:", e);
+    return {
+      setState(s) {
+        window.__scene.state = s;
+        window.__scene.progress = 1;
+      },
+      dispose() {
+        window.__scene = IDLE();
+      },
+    };
+  }
   renderer.setClearColor(0x000000, 0);
   const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
   renderer.setPixelRatio(dpr);
@@ -165,11 +180,11 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     camera.aspect = w / h;
-    camera.position.z = 13 / Math.sqrt(Math.min(camera.aspect, 1)); // back off in portrait so the disk fits
+    camera.position.z = 13 / Math.sqrt(Math.min(camera.aspect, 1)); // back off in portrait so the hole isn't oversized; the disk may run off the sides
     camera.updateProjectionMatrix();
     // Upper-right on wide screens, centred above the fold on narrow ones.
     const wide = camera.aspect > 1.1;
-    hole.position.set(wide ? Math.min(camera.aspect, 2) * 2.2 : 0, wide ? 1.4 : 2.2, 0);
+    hole.position.set(wide ? Math.min(camera.aspect, 2) * 2.2 : 0, wide ? 1.4 : 4, 0);
   }
 
   // Per-frame state update. Task 5 adds transition tweens here (driving progress).
