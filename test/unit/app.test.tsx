@@ -53,21 +53,40 @@ test("Esc and the close button return home", () => {
   expect(html.dataset.sceneState).toBe("home");
 });
 
-test("particles toggle flips, persists, and drops the canvas", () => {
-  setUrl("?x=1");
+test("particles toggle flips, persists, and only hides the star layer", () => {
+  setUrl("?tier=still");
   render(<App />);
+  const canvas = document.querySelector("canvas");
+  expect(canvas).not.toBeNull();
   const btn = screen.getByRole("button", { name: "Particles" });
   expect(btn.getAttribute("aria-pressed")).toBe("true");
   expect(html.dataset.particles).toBe("on");
+  expect(window.__scene.particles).toBe(true);
   fireEvent.click(btn);
   expect(btn.getAttribute("aria-pressed")).toBe("false");
   expect(localStorage.getItem("particles")).toBe("off");
   expect(html.dataset.particles).toBe("off");
-  expect(html.dataset.sceneTier).toBe("none");
-  expect(document.querySelector("canvas")).toBeNull();
+  expect(window.__scene.particles).toBe(false);
+  expect(html.dataset.sceneTier).toBe("still");
+  expect(document.querySelector("canvas")).toBe(canvas); // same scene, not recreated
+  fireEvent.click(btn);
+  expect(window.__scene.particles).toBe(true);
+  expect(html.dataset.particles).toBe("on");
+});
+
+test("with tier none the toggle is disabled", () => {
+  setUrl("?tier=none");
+  render(<App />);
+  const btn = screen.getByRole("button", { name: "Particles" });
+  expect(btn.getAttribute("aria-disabled")).toBe("true");
+  expect(btn.getAttribute("title")).toBe("Needs WebGL");
+  fireEvent.click(btn);
+  expect(btn.getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem("particles")).toBeNull();
 });
 
 test("toggle works when localStorage throws", () => {
+  setUrl("?tier=still");
   const g = Storage.prototype.getItem;
   const s = Storage.prototype.setItem;
   Storage.prototype.getItem = () => {
@@ -100,11 +119,13 @@ test("?tier=none renders no canvas but all panel content", () => {
   expect(screen.getByText(/Terraform/)).toBeTruthy();
 });
 
-test("?tier override beats particles off", () => {
+test("stored particles off keeps the scene and starts with the layer hidden", () => {
   localStorage.setItem("particles", "off");
   setUrl("?tier=still");
   render(<App />);
   expect(html.dataset.sceneTier).toBe("still");
+  expect(html.dataset.particles).toBe("off");
+  expect(window.__scene.particles).toBe(false);
   expect(document.querySelector("canvas")).not.toBeNull();
 });
 

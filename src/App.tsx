@@ -21,11 +21,10 @@ function writeParticles(on: boolean) {
   } catch {}
 }
 
-function effectiveTier(particles: boolean): Tier {
+const forcedTier = (): Tier | null => {
   const o = new URLSearchParams(location.search).get("tier");
-  if (o && TIERS.includes(o)) return o as Tier;
-  return particles ? detectTier(readTierEnv()) : "none";
-}
+  return o && TIERS.includes(o) ? (o as Tier) : null;
+};
 
 const PANELS: { id: Exclude<Section, "home">; label: string }[] = [
   { id: "services", label: "SERVICES" },
@@ -59,7 +58,8 @@ function Panel({ id, title, tier, children }: { id: string; title: string; tier:
 export function App() {
   const [section, setSection] = useState<Section>(() => sectionFromHash(location.hash));
   const [particles, setParticles] = useState(readParticles);
-  const [tier, setTier] = useState<Tier>(() => effectiveTier(readParticles()));
+  const [forced] = useState(() => forcedTier() !== null);
+  const [tier, setTier] = useState<Tier>(() => forcedTier() ?? detectTier(readTierEnv()));
   const state = sceneStateFor(section);
 
   useEffect(() => {
@@ -83,15 +83,15 @@ export function App() {
   }, [state, tier, particles]);
 
   const toggle = () => {
+    if (tier === "none") return;
     const next = !particles;
     writeParticles(next);
     setParticles(next);
-    setTier(effectiveTier(next));
   };
 
   return (
     <>
-      <SceneCanvas tier={tier} state={state} />
+      <SceneCanvas tier={tier} forced={forced} state={state} particles={particles} onDowngrade={setTier} />
       <header className="top">
         <a className="logo" href="#" aria-label="Home">
           S·
@@ -102,7 +102,14 @@ export function App() {
               {p.label}
             </a>
           ))}
-          <button type="button" className="toggle" aria-pressed={particles} onClick={toggle}>
+          <button
+            type="button"
+            className="toggle"
+            aria-pressed={particles}
+            aria-disabled={tier === "none" || undefined}
+            title={tier === "none" ? "Needs WebGL" : undefined}
+            onClick={toggle}
+          >
             Particles
           </button>
         </nav>

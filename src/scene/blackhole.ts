@@ -7,21 +7,23 @@ import { TIER_CONFIG, type Tier } from "./tier";
 import { ORBIT_K } from "./orbit";
 import { easeInOutCubic, tween } from "./tween";
 import { diveValues, makeBlackout, makeStreaks, STREAK_DEPTH, warpValues } from "./transitions";
+import { createInteractiveStars, type Pointer } from "./stars";
 
 export type SceneState = "home" | "warp" | "dive";
 
 export interface SceneHandle {
   setState(s: SceneState): void;
+  setParticles(on: boolean): void;
   dispose(): void;
 }
 
 declare global {
   interface Window {
-    __scene: { frame: number; state: SceneState; progress: number; tier: Tier };
+    __scene: { frame: number; state: SceneState; progress: number; tier: Tier; particles: boolean };
   }
 }
 
-const IDLE = (): Window["__scene"] => ({ frame: 0, state: "home", progress: 1, tier: "none" });
+const IDLE = (): Window["__scene"] => ({ frame: 0, state: "home", progress: 1, tier: "none", particles: false });
 if (typeof window !== "undefined") window.__scene ??= IDLE();
 
 const HORIZON_R = 1.2;
@@ -136,6 +138,9 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
         window.__scene.state = s;
         window.__scene.progress = 1;
       },
+      setParticles(on) {
+        if (!disposed) window.__scene.particles = on;
+      },
       dispose() {
         if (disposed) return; // a later scene may own __scene by now
         disposed = true;
@@ -202,7 +207,21 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   let diveAmt = 0;
   let from = { warp: 0, dive: 0 };
   let clock = tween(0, 1, 0); // settled at load
-  window.__scene = { frame: 0, state, progress: 1, tier };
+  window.__scene = { frame: 0, state, progress: 1, tier, particles: true };
+
+  // Interactive star layer ("particles" toggle).
+  const layer = createInteractiveStars({ count: tier === "high" ? 1500 : 600, animated: cfg.animated });
+  scene.add(layer.object);
+  const pointer: Pointer = { x: 0, y: 0, active: false };
+  const onPointer = (e: PointerEvent) => Object.assign(pointer, { x: e.clientX, y: e.clientY, active: true });
+  // pointerout with no relatedTarget = the pointer left the window (touch fires it after a finger lifts).
+  const onPointerOff = (e: PointerEvent) => {
+    if (e.type === "pointercancel" || !e.relatedTarget) pointer.active = false;
+  };
+  window.addEventListener("pointermove", onPointer);
+  window.addEventListener("pointerdown", onPointer);
+  window.addEventListener("pointerout", onPointerOff);
+  window.addEventListener("pointercancel", onPointerOff);
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -258,8 +277,10 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   function tick(now: number) {
     raf = 0;
     if (document.hidden) return; // resumed by onVisibility
-    update(Math.min(Math.max(now - last, 0) / 1000, 0.1), now); // clamp so a long stall doesn't jump the disk
+    const dt = Math.min(Math.max(now - last, 0) / 1000, 0.1); // clamp so a long stall doesn't jump the disk
+    update(dt, now);
     last = now;
+    layer.update(dt, pointer, camera);
     renderFrame();
     if (cfg.animated) raf = requestAnimationFrame(tick);
   }
@@ -297,10 +318,21 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
       dirty = true;
       start();
     },
+    setParticles(on) {
+      if (disposed) return;
+      layer.setVisible(on);
+      window.__scene.particles = on;
+      dirty = true;
+      start();
+    },
     dispose() {
       if (disposed) return; // a later scene may own __scene by now
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onPointer);
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("pointerout", onPointerOff);
+      window.removeEventListener("pointercancel", onPointerOff);
       raf = 0;
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -311,6 +343,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
         }
       });
       wireSrc.dispose();
+      layer.dispose();
       bloom.dispose();
       output.dispose();
       composer.dispose();
