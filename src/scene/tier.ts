@@ -61,6 +61,6 @@ export const TIER_CONFIG: Record<
   { particles: number; spin: number; bloom: "full" | "half"; lensing: boolean; maxDpr: number; animated: boolean; transitionMs: number }
 > = {
   high: { particles: 60000, spin: 1, bloom: "full", lensing: true, maxDpr: 2, animated: true, transitionMs: 1400 },
-  low: { particles: 15000, spin: 0.35, bloom: "half", lensing: false, maxDpr: 1, animated: true, transitionMs: 1000 },
+  low: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: true, transitionMs: 1000 },
   still: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: false, transitionMs: 0 },
 };

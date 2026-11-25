@@ -39,7 +39,7 @@ test("shouldDowngrade", () => {
 test("TIER_CONFIG values", () => {
   expect(TIER_CONFIG).toEqual({
     high: { particles: 60000, spin: 1, bloom: "full", lensing: true, maxDpr: 2, animated: true, transitionMs: 1400 },
-    low: { particles: 15000, spin: 0.35, bloom: "half", lensing: false, maxDpr: 1, animated: true, transitionMs: 1000 },
+    low: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: true, transitionMs: 1000 },
     still: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: false, transitionMs: 0 },
   });
 });
