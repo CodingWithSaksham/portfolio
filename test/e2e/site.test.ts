@@ -111,9 +111,36 @@ test("Esc and browser back return home", async () => {
   await driver.wait(async () => (await scene<number>("window.__scene.progress")) === 1, 15000);
 });
 
+const traced = async () => Number((await scene<number>("window.__scene.traced")) ?? 0);
+
+for (const tier of ["low", "still"]) {
+  test(`${tier} tier: the still frame is ray traced exactly once`, async () => {
+    await open(`?tier=${tier}`);
+    await driver.wait(async () => (await traced()) >= 1, 90000, "still frame never finished");
+    await sleep(1000);
+    expect(await traced()).toBe(1);
+  });
+}
+
+test("unforced on a software renderer: prebaked still, no ray tracing", async () => {
+  await open("");
+  await runningFrames();
+  await sleep(1000);
+  expect(await html("data-scene-still")).toBe("prebaked");
+  expect(await traced()).toBe(0);
+});
+
+test("high tier keeps ray tracing", async () => {
+  await open("?tier=high");
+  await driver.wait(async () => (await traced()) > 2, 20000, "never traced");
+  const t0 = await traced();
+  await sleep(1000);
+  expect(await traced()).toBeGreaterThan(t0);
+});
+
 test("still tier: no continuous rendering, panels still open", async () => {
   await open("?tier=still");
-  await driver.wait(async () => (await frame()) >= 1, 20000);
+  await driver.wait(async () => (await traced()) >= 1, 90000); // frames run until the progressive still frame is done
   await sleep(1000); // let load/resize re-renders settle
   const f0 = await frame();
   await sleep(1000);

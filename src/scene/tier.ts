@@ -16,10 +16,12 @@ export function detectTier(env: TierEnv): Tier {
   if (o && TIERS.includes(o)) return o as Tier;
   if (!env.webgl2) return "none";
   if (env.reducedMotion) return "still";
-  if (env.renderer && /swiftshader|llvmpipe|software/i.test(env.renderer)) return "low";
+  if (isSoftwareRenderer(env.renderer)) return "low";
   if (env.touch || env.width < 768) return "low";
   return "high";
 }
+
+export const isSoftwareRenderer = (name: string | null) => !!name && /swiftshader|llvmpipe|software/i.test(name);
 
 export function readTierEnv(): TierEnv {
   let webgl2 = false;
@@ -56,11 +58,24 @@ export function shouldDowngrade(frameTimesMs: number[]): boolean {
   return 1000 / avg < 30;
 }
 
+/**
+ * animated: ray marching every frame (high) vs one progressive still frame (low, still).
+ * startScale: traced resolution as a fraction of the drawing buffer. geodesicSteps / diskSamples: per-ray budgets.
+ * Raster motion (interactive stars, transitions) is separate: everything but still moves.
+ */
 export const TIER_CONFIG: Record<
   Exclude<Tier, "none">,
-  { particles: number; spin: number; bloom: "full" | "half"; lensing: boolean; maxDpr: number; animated: boolean; transitionMs: number }
+  {
+    particles: number;
+    maxDpr: number;
+    animated: boolean;
+    startScale: number;
+    geodesicSteps: number;
+    diskSamples: number;
+    transitionMs: number;
+  }
 > = {
-  high: { particles: 60000, spin: 1, bloom: "full", lensing: true, maxDpr: 2, animated: true, transitionMs: 1400 },
-  low: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: true, transitionMs: 1000 },
-  still: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: false, transitionMs: 0 },
+  high: { particles: 60000, maxDpr: 2, animated: true, startScale: 0.75, geodesicSteps: 200, diskSamples: 64, transitionMs: 1400 },
+  low: { particles: 15000, maxDpr: 1, animated: false, startScale: 1, geodesicSteps: 300, diskSamples: 128, transitionMs: 1000 },
+  still: { particles: 15000, maxDpr: 1, animated: false, startScale: 1, geodesicSteps: 300, diskSamples: 128, transitionMs: 0 },
 };

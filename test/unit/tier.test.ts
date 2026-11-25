@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { detectTier, readTierEnv, shouldDowngrade, TIER_CONFIG, type TierEnv } from "../../src/scene/tier";
+import { detectTier, isSoftwareRenderer, readTierEnv, shouldDowngrade, TIER_CONFIG, type TierEnv } from "../../src/scene/tier";
 
 const base: TierEnv = { webgl2: true, reducedMotion: false, renderer: "NVIDIA GeForce", touch: false, width: 1280, search: "" };
 const d = (o: Partial<TierEnv>) => detectTier({ ...base, ...o });
@@ -22,6 +22,12 @@ test("software renderer -> low, case-insensitive", () => {
   for (const r of ["Google SwiftShader", "LLVMPIPE (x)", "Microsoft Basic Software Renderer"])
     expect(d({ renderer: r })).toBe("low");
 });
+test("isSoftwareRenderer", () => {
+  expect(isSoftwareRenderer("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))")).toBe(true);
+  expect(isSoftwareRenderer("llvmpipe (LLVM 19)")).toBe(true);
+  expect(isSoftwareRenderer("ANGLE (Intel, Mesa Intel(R) Graphics (RPL-S))")).toBe(false);
+  expect(isSoftwareRenderer(null)).toBe(false);
+});
 test("null renderer is not low on that basis", () => expect(d({ renderer: null })).toBe("high"));
 test("touch -> low", () => expect(d({ touch: true })).toBe("low"));
 test("width boundary", () => {
@@ -39,9 +45,9 @@ test("shouldDowngrade", () => {
 
 test("TIER_CONFIG values", () => {
   expect(TIER_CONFIG).toEqual({
-    high: { particles: 60000, spin: 1, bloom: "full", lensing: true, maxDpr: 2, animated: true, transitionMs: 1400 },
-    low: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: true, transitionMs: 1000 },
-    still: { particles: 15000, spin: 0, bloom: "half", lensing: false, maxDpr: 1, animated: false, transitionMs: 0 },
+    high: { particles: 60000, maxDpr: 2, animated: true, startScale: 0.75, geodesicSteps: 200, diskSamples: 64, transitionMs: 1400 },
+    low: { particles: 15000, maxDpr: 1, animated: false, startScale: 1, geodesicSteps: 300, diskSamples: 128, transitionMs: 1000 },
+    still: { particles: 15000, maxDpr: 1, animated: false, startScale: 1, geodesicSteps: 300, diskSamples: 128, transitionMs: 0 },
   });
 });
 

@@ -16,28 +16,48 @@ test("downgradeTo: keeps the tier when fast, forced, not high, or too few sample
   expect(downgradeTo("high", false, slow.slice(0, 10))).toBe("high");
 });
 
-/** Feeds frame deltas to a probe; returns its verdict and how many frames it took, or null if it never finished. */
+/** Feeds frame deltas to a probe; returns its verdict, how many frames it took and the scales it set, or null if it never finished. */
 function run(deltas: number[], tier: Tier = "high", forced = false) {
-  const frame = createProbe(tier, forced);
+  const scales: number[] = [];
+  const frame = createProbe(tier, forced, (s) => scales.push(s));
   for (let i = 0; i < deltas.length; i++) {
     const r = frame(deltas[i]!);
-    if (r) return { tier: r, frames: i + 1 };
+    if (r) return { tier: r, frames: i + 1, scales };
   }
   return null;
 }
 
 const warmup = Array(10).fill(16); // skipped shader-compile frames
 
-test("probe: sparse slow frames (30 x 100 ms, ~10 fps) still downgrade", () => {
-  expect(run([...warmup, ...Array(30).fill(100)])).toEqual({ tier: "low", frames: 40 });
+test("probe: fast frames keep high at the start scale", () => {
+  expect(run([...warmup, ...Array(200).fill(16)])).toEqual({ tier: "high", frames: 40, scales: [] });
 });
 
-test("probe: very slow frames (5 fps) downgrade by the time cap", () => {
-  expect(run([...warmup, ...Array(40).fill(200)])?.tier).toBe("low");
+test("probe: 25 fps steps the scale down rung by rung, then downgrades at the bottom", () => {
+  const r = run([...warmup, ...Array(400).fill(40)]);
+  expect(r?.scales).toEqual([0.6, 0.5, 0.4]);
+  expect(r?.tier).toBe("low");
 });
 
-test("probe: fast frames keep high", () => {
-  expect(run([...warmup, ...Array(200).fill(16)])?.tier).toBe("high");
+test("probe: recovering at a lower rung keeps high there", () => {
+  // 25 fps at 0.75, then fast once the scale drops
+  const r = run([...warmup, ...Array(25).fill(40), ...Array(200).fill(16)]);
+  expect(r).toMatchObject({ tier: "high", scales: [0.6] });
+});
+
+test("probe: ~10 fps jumps straight to the bottom rung, then downgrades", () => {
+  const r = run([...warmup, ...Array(100).fill(100)]);
+  expect(r?.scales).toEqual([0.4]);
+  expect(r?.tier).toBe("low");
+});
+
+test("probe: very slow frames (5 fps) still finish by the time caps", () => {
+  expect(run([...warmup, ...Array(60).fill(200)])?.tier).toBe("low");
+});
+
+test("probe: forced high steps the scale but never downgrades", () => {
+  const r = run([...warmup, ...Array(400).fill(40)], "high", true);
+  expect(r).toMatchObject({ tier: "high", scales: [0.6, 0.5, 0.4] });
 });
 
 test("probe: stalls (hidden tab) are not counted", () => {
