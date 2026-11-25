@@ -15,10 +15,13 @@ body {
   min-width: 320px;
   min-height: 100vh;
   /* The CSS fallback: also shows behind the transparent canvas. */
+  /* Soft nebula blobs: muted orange up-left of the hole, maroon on the left, teal-grey on the right. */
   background:
-    radial-gradient(ellipse at 20% 80%, rgba(80, 60, 160, 0.25), transparent 55%),
-    radial-gradient(ellipse at 80% 20%, rgba(30, 90, 140, 0.2), transparent 50%),
-    #05060a;
+    radial-gradient(ellipse 18% 22% at 40% 17%, rgba(150, 100, 45, 0.42), transparent),
+    radial-gradient(ellipse 26% 30% at 17% 42%, rgba(120, 38, 52, 0.36), transparent),
+    radial-gradient(ellipse 30% 45% at 98% 55%, rgba(70, 105, 115, 0.3), transparent),
+    radial-gradient(ellipse 40% 30% at 30% 85%, rgba(60, 70, 90, 0.2), transparent),
+    #16161c;
   background-attachment: fixed;
 }
 a {
