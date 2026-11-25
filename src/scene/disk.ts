@@ -13,11 +13,9 @@ const FLOW_T = 6; // seconds per smoke flow cycle
 const SPLIT = 0.8;
 // [height above the mid-plane, opacity weight]
 const SMOKE_LAYERS: [number, number][] = [
-  [-0.26, 0.35],
-  [-0.13, 0.7],
+  [-0.22, 0.85],
   [0, 1],
-  [0.13, 0.7],
-  [0.26, 0.35],
+  [0.22, 0.85],
 ];
 
 const K = (ORBIT_K / Math.pow(ORBIT_UNIT, 1.5)).toFixed(5);
@@ -48,14 +46,22 @@ export const SMOKE_GLSL = /* glsl */ `
     }
     return s;
   }
+  // Cheaper 3-octave fbm for the domain warp: its fine octaves were invisible after warping.
+  float fbm3(vec3 p) {
+    return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + 11.7) + 0.125 * noise(p * 4.12 + 35.5);
+  }
   // Periodic in angle (no atan seam), low frequency along the orbit and high across it, so it reads as streaks.
   float smoke(float r, float th, float seed) {
     vec3 q = vec3(cos(th) * 2.0, sin(th) * 2.0, r * 1.9 + seed);
-    q += 1.2 * vec3(fbm(q * 1.7 + 3.1), fbm(q * 1.7 + 7.7), fbm(q * 1.7)) - 0.6; // domain warp: turbulent wisps
+    q += 1.2 * vec3(fbm3(q * 1.7 + 3.1), fbm3(q * 1.7 + 7.7), fbm3(q * 1.7)) - 0.6; // domain warp: turbulent wisps
     return fbm(q);
   }
   // Keplerian shear (mirrors orbitAngle in orbit.ts) without endless wind-up: two phases cross-faded.
+  // STATIC_SMOKE (spin 0: low and still tiers) samples once instead of cross-fading two phases.
   float flowSmoke(float r, float th, float t, float seed) {
+  #ifdef STATIC_SMOKE
+    return smoke(r, th, seed);
+  #endif
     float rate = ${K} / pow(r, 1.5);
     float p1 = fract(t / ${FLOW_T.toFixed(1)});
     float p2 = fract(t / ${FLOW_T.toFixed(1)} + 0.5);
@@ -63,6 +69,9 @@ export const SMOKE_GLSL = /* glsl */ `
     return w * smoke(r, th - rate * ${FLOW_T.toFixed(1)} * p1, seed) + (1.0 - w) * smoke(r, th - rate * ${FLOW_T.toFixed(1)} * p2, seed);
   }
 `;
+
+/** Shader defines for the smoke materials: a still disk (spin 0) samples its smoke once per pixel. */
+export const smokeDefines = (spin: number): Record<string, string> => (spin === 0 ? { STATIC_SMOKE: "" } : {});
 
 export const planeVert = /* glsl */ `
   varying vec2 vP;
@@ -85,7 +94,8 @@ const smokeFrag = /* glsl */ `
   ${SMOKE_GLSL}
   void main() {
     float r = length(vP);
-    if ((vP.y - ${SPLIT.toFixed(2)}) * uSide < 0.0 || r > ${DISK_OUTER.toFixed(2)}) discard;
+    // Also skip pixels inside the rim, where edge below is 0 for any noise value.
+    if ((vP.y - ${SPLIT.toFixed(2)}) * uSide < 0.0 || r > ${DISK_OUTER.toFixed(2)} || r < uInner - 0.18) discard;
     float th = atan(vP.y, vP.x);
     float n = flowSmoke(r, th, uTime * uSpin, uSeed);
     float edge = smoothstep(uInner - 0.05, uInner + 0.3, r + 0.25 * (n - 0.5)) * (1.0 - smoothstep(2.5, ${DISK_OUTER.toFixed(2)}, r));
@@ -209,6 +219,7 @@ export function makeDisk(dustCount: number, spin: number, pixelRatio: number) {
         new THREE.ShaderMaterial({
           vertexShader: planeVert,
           fragmentShader: smokeFrag,
+          defines: smokeDefines(spin),
           uniforms: {
             uTime: { value: 0 },
             uSpin: { value: spin },
