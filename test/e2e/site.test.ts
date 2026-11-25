@@ -75,18 +75,17 @@ const flows = [
   { link: "CLIENTS", state: "warp", heading: "Clients", extra: "" },
   { link: "PORTFOLIO", state: "dive", heading: "Portfolio", extra: "My role" },
 ];
-for (const f of flows) {
-  test(`transition: ${f.link} -> ${f.state}, panel shown`, async () => {
-    await open("?tier=high");
+// setState sets progress=0 synchronously, so only a strictly intermediate sample proves the tween ran
+const SAMPLER = `window.__mid = false; (function s(){ var p = window.__scene.progress; if (p > 0 && p < 1) window.__mid = true; requestAnimationFrame(s); })();`;
+for (const tier of ["high", "low"]) for (const f of flows) {
+  test(`transition (${tier}): ${f.link} -> ${f.state}, panel shown`, async () => {
+    await open(`?tier=${tier}`);
     await runningFrames();
-    // sample the lowest progress in-page so a short transition cannot be missed between polls
-    await driver.executeScript(
-      `window.__minP = 1; (function s(){ window.__minP = Math.min(window.__minP, window.__scene.progress); requestAnimationFrame(s); })();`,
-    );
+    await driver.executeScript(SAMPLER);
     await driver.findElement(By.linkText(f.link)).click();
     await driver.wait(async () => (await html("data-scene-state")) === f.state, 5000);
     await driver.wait(async () => (await scene<number>("window.__scene.progress")) === 1, 15000, "progress never reached 1");
-    expect(Number(await driver.executeScript("return window.__minP"))).toBeLessThan(1);
+    expect(await driver.executeScript("return window.__mid")).toBe(true);
     const panel = await driver.wait(until.elementLocated(By.css("[role=dialog]")), 5000);
     await driver.wait(until.elementIsVisible(panel), 10000);
     expect(await panel.findElement(By.css("h2")).getText()).toBe(f.heading);
@@ -119,10 +118,13 @@ test("still tier: no continuous rendering, panels still open", async () => {
   const f0 = await frame();
   await sleep(1000);
   expect(await frame()).toBe(f0);
+  await driver.executeScript(SAMPLER);
   await driver.findElement(By.linkText("SERVICES")).click();
   const panel = await driver.wait(until.elementLocated(By.css("[role=dialog]")), 5000);
   await driver.wait(until.elementIsVisible(panel), 10000);
   expect(await panel.findElement(By.css("h2")).getText()).toBe("Services");
+  expect(await scene<number>("window.__scene.progress")).toBe(1);
+  expect(await driver.executeScript("return window.__mid")).toBe(false); // no tween on still
 });
 
 const toggle = () => driver.findElement(By.css("button.toggle"));
