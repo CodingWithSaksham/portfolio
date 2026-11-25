@@ -105,6 +105,10 @@ main {
   bottom: 8vh;
   max-width: min(36rem, calc(100vw - 2 * var(--gutter)));
 }
+/* Short viewports (landscape phones): fixed bottom-anchoring would push the headline off the top. */
+@media (max-height: 560px) {
+  .hero { position: static; margin: 96px var(--gutter) 32px; }
+}
 .hero h1 {
   margin: 0 0 12px;
   font-weight: 300;
