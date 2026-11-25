@@ -117,7 +117,10 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples });
   // Phones get a lighter still frame.
   rm.setScale(!cfg.animated && window.innerWidth <= 768 ? 0.75 : cfg.startScale);
-  if (!prebaked) scene.add(rm.display);
+  if (!prebaked) {
+    scene.add(rm.display);
+    rm.warm(); // the prebaked (software) path never compiles the trace shader
+  }
   const streaks = makeStreaks(tier === "high" ? 1500 : 600);
   camera.add(streaks);
   const blackout = makeBlackout();
@@ -223,6 +226,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   function start() {
     if (raf || disposed) return;
     last = performance.now();
+    rm.resetPacing();
     raf = requestAnimationFrame(tick);
   }
 

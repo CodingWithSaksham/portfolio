@@ -90,6 +90,13 @@ export function nextBandRows(rows: number, deltaMs: number, minDeltaMs: number, 
   return Math.min(Math.max(rows, 4), cap);
 }
 
+/**
+ * Pacing baseline (the display's frame interval) after a rAF delta: the fastest seen, decaying up 1% a frame so one
+ * catch-up frame or a refresh-rate switch doesn't pin it low. Deltas under 4 ms are partial intervals after a (re)start.
+ */
+export const paceBaseline = (minDeltaMs: number, deltaMs: number) =>
+  deltaMs < 4 ? minDeltaMs : Math.min(minDeltaMs * 1.01, deltaMs);
+
 /** Render-scale ladder for the animated tier. */
 export const SCALE_LADDER = [0.75, 0.6, 0.5, 0.4] as const;
 const TARGET_FPS = 30;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { B_CRIT, nextBandRows, nextScale, placement, projection, SCALE_LADDER, traceRay, type V3 } from "../../src/scene/raymarch/math";
+import { B_CRIT, nextBandRows, nextScale, paceBaseline, placement, projection, SCALE_LADDER, traceRay, type V3 } from "../../src/scene/raymarch/math";
 
 const len = (v: V3) => Math.hypot(v[0], v[1], v[2]);
 const angle = (a: V3, b: V3) => Math.acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (len(a) * len(b)));
@@ -99,4 +99,18 @@ test("band pacing: grows while frames stay at the fastest delta seen, shrinks on
   expect(nextBandRows(4, 500, vsync, 200)).toBe(4); // floor
   // Relative, not absolute: at 120 Hz a 16.7 ms frame is already a dropped frame.
   expect(nextBandRows(16, 16.7, vsync, 200)).toBeLessThan(16);
+});
+
+test("band pacing baseline: ignores partial intervals, and one short delta doesn't pin it", () => {
+  expect(paceBaseline(Infinity, 2)).toBe(Infinity); // a partial interval after (re)start
+  expect(paceBaseline(Infinity, 16.7)).toBe(16.7);
+  // A catch-up frame of 5 ms, then a steady 60 Hz display: the baseline decays back and rows grow again.
+  let min = paceBaseline(paceBaseline(Infinity, 16.7), 5);
+  let rows = 16;
+  for (let i = 0; i < 300; i++) {
+    min = paceBaseline(min, 16.7);
+    rows = nextBandRows(rows, 16.7, min, 200);
+  }
+  expect(min).toBeCloseTo(16.7, 6);
+  expect(rows).toBe(200);
 });

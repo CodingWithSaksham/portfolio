@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { DISK_GLSL } from "./disk.glsl";
 import { GEODESIC_GLSL } from "./geodesic.glsl";
 import { OVERLAYS_GLSL } from "./overlays.glsl";
-import { B_CRIT, nextBandRows } from "./math";
+import { B_CRIT, nextBandRows, paceBaseline } from "./math";
 
 export interface RaymarchOpts {
   steps: number;
@@ -110,17 +110,9 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
   let scale = 1;
   let row = 0; // progressive cursor, rows done from the top
   let bandRows = 16;
-  let minDelta = Infinity; // fastest rAF delta seen: the display's frame interval
-
-  // Compile off the main thread where the browser can (KHR_parallel_shader_compile), so the first trace doesn't freeze the page.
-  // The target is bound so the compiled program matches the render-target variant used by draw().
+  let minDelta = Infinity; // pacing baseline: the display's frame interval
+  let warming = false;
   let ready = false;
-  renderer.setRenderTarget(target);
-  renderer
-    .compileAsync(traceMesh, traceCam)
-    .catch(() => {}) // a failed compile surfaces at draw time, as before
-    .finally(() => (ready = true));
-  renderer.setRenderTarget(null);
 
   function resizeTarget() {
     const w = Math.max(1, Math.round(cssW * scale));
@@ -141,6 +133,24 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
 
   return {
     display,
+    /**
+     * Compile the trace shader, off the main thread where the browser can (KHR_parallel_shader_compile), so the first
+     * trace doesn't freeze the page. Nothing traces until this resolves; a caller that never traces never pays for it.
+     */
+    warm() {
+      if (warming) return;
+      warming = true;
+      renderer.setRenderTarget(target); // so the program matches the render-target variant draw() uses
+      renderer
+        .compileAsync(traceMesh, traceCam)
+        .catch(() => {}) // a failed compile surfaces at draw time, as before
+        .finally(() => (ready = true));
+      renderer.setRenderTarget(null);
+    },
+    /** Forget the pacing baseline: the render loop restarted (hidden tab, another display). */
+    resetPacing() {
+      minDelta = Infinity;
+    },
     /** Viewport size in CSS pixels: the traced resolution is this times the scale, independent of device pixel ratio. A real change restarts a still frame. */
     setSize(w: number, h: number) {
       cssW = w;
@@ -177,10 +187,8 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
       const H = target.height;
       if (!ready || row >= H) return false;
       // The first delta after (re)starting the loop can be a partial interval; no display refreshes faster than 4 ms.
-      if (lastFrameMs >= 4) {
-        minDelta = Math.min(minDelta, lastFrameMs);
-        bandRows = nextBandRows(bandRows, lastFrameMs, minDelta, Math.ceil(H / 8));
-      }
+      minDelta = paceBaseline(minDelta, lastFrameMs);
+      if (lastFrameMs >= 4) bandRows = nextBandRows(bandRows, lastFrameMs, minDelta, Math.ceil(H / 8));
       const rows = Math.min(bandRows, H - row);
       target.scissor.set(0, H - row - rows, target.width, rows);
       target.scissorTest = true;
