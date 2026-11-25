@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { App } from "../../src/App";
+
+const html = document.documentElement;
+const setUrl = (search = "", hash = "") => {
+  // happy-dom's history.replaceState does not update location, so set the URL directly.
+  (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL(
+    `http://localhost/${search}${hash}`,
+  );
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  setUrl();
+});
+afterEach(() => {
+  cleanup();
+  setUrl();
+});
+
+const go = (hash: string) =>
+  act(() => {
+    location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+
+test("nav link opens the panel and sets scene state", () => {
+  setUrl("?tier=none");
+  render(<App />);
+  expect(html.dataset.sceneState).toBe("home");
+  const link = screen.getByRole("link", { name: "SERVICES" });
+  expect(link.getAttribute("href")).toBe("#services");
+  go("#services");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(html.dataset.sceneState).toBe("warp");
+  go("#portfolio");
+  expect(html.dataset.sceneState).toBe("dive");
+});
+
+test("Esc and the close button return home", () => {
+  setUrl("?tier=none", "#services");
+  render(<App />);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(location.hash).toBe("");
+  go("");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  go("#clients");
+  fireEvent.click(screen.getByRole("button", { name: /close/i }));
+  go("");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(html.dataset.sceneState).toBe("home");
+});
+
+test("particles toggle flips, persists, and drops the canvas", () => {
+  setUrl("?x=1");
+  render(<App />);
+  const btn = screen.getByRole("button", { name: "Particles" });
+  expect(btn.getAttribute("aria-pressed")).toBe("true");
+  expect(html.dataset.particles).toBe("on");
+  fireEvent.click(btn);
+  expect(btn.getAttribute("aria-pressed")).toBe("false");
+  expect(localStorage.getItem("particles")).toBe("off");
+  expect(html.dataset.particles).toBe("off");
+  expect(html.dataset.sceneTier).toBe("none");
+  expect(document.querySelector("canvas")).toBeNull();
+});
+
+test("toggle works when localStorage throws", () => {
+  const g = Storage.prototype.getItem;
+  const s = Storage.prototype.setItem;
+  Storage.prototype.getItem = () => {
+    throw new Error("blocked");
+  };
+  Storage.prototype.setItem = () => {
+    throw new Error("blocked");
+  };
+  try {
+    render(<App />);
+    const btn = screen.getByRole("button", { name: "Particles" });
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(html.dataset.particles).toBe("off");
+  } finally {
+    Storage.prototype.getItem = g;
+    Storage.prototype.setItem = s;
+  }
+});
+
+test("?tier=none renders no canvas but all panel content", () => {
+  setUrl("?tier=none", "#clients");
+  render(<App />);
+  expect(document.querySelector("canvas")).toBeNull();
+  expect(html.dataset.sceneTier).toBe("none");
+  expect(screen.getByRole("heading", { name: /work with me/i })).toBeTruthy();
+  expect(screen.getByText(/Maruti Suzuki/)).toBeTruthy();
+  go("#services");
+  expect(screen.getByText(/Terraform/)).toBeTruthy();
+});
+
+test("?tier override beats particles off", () => {
+  localStorage.setItem("particles", "off");
+  setUrl("?tier=still");
+  render(<App />);
+  expect(html.dataset.sceneTier).toBe("still");
+  expect(document.querySelector("canvas")).not.toBeNull();
+});
+
+test("portfolio panel shows My role and credit", () => {
+  setUrl("?tier=none", "#portfolio");
+  render(<App />);
+  expect(screen.getByText(/My role/i)).toBeTruthy();
+  expect(screen.getByText(/Built with TODO: collaborator names/)).toBeTruthy();
+});
+
+test("panel heading takes focus on open", () => {
+  setUrl("?tier=none");
+  render(<App />);
+  go("#services");
+  expect(document.activeElement?.tagName).toBe("H2");
+});
+
+test("no text contains SLX", () => {
+  setUrl("?tier=none");
+  const { container } = render(<App />);
+  for (const h of ["#services", "#portfolio", "#clients"]) {
+    go(h);
+    expect(container.textContent).not.toMatch(/SLX/i);
+  }
+});
