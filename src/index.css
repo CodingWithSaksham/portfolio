@@ -24,6 +24,20 @@ body {
     #16161c;
   background-attachment: fixed;
 }
+/* Prebaked render of our own shader: tier none, and software renderers that aren't forced (data-scene-still is set by the scene). */
+html[data-scene-tier="none"] body,
+html[data-scene-still="prebaked"] body {
+  background-image: var(--still); /* set by src/scene/still.ts */
+  background-size: cover;
+  background-position: 74% 31%;
+  background-repeat: no-repeat;
+}
+@media (max-width: 768px), (orientation: portrait) {
+  html[data-scene-tier="none"] body,
+  html[data-scene-still="prebaked"] body {
+    background-position: 70% 30%;
+  }
+}
 a {
   color: inherit;
 }

@@ -111,6 +111,7 @@ test("Esc and browser back return home", async () => {
   await driver.wait(async () => (await scene<number>("window.__scene.progress")) === 1, 15000);
 });
 
+const bodyBg = () => driver.executeScript<string>("return getComputedStyle(document.body).backgroundImage");
 const traced = async () => Number((await scene<number>("window.__scene.traced")) ?? 0);
 
 for (const tier of ["low", "still"]) {
@@ -128,6 +129,12 @@ test("unforced on a software renderer: prebaked still, no ray tracing", async ()
   await sleep(1000);
   expect(await html("data-scene-still")).toBe("prebaked");
   expect(await traced()).toBe(0);
+  expect(await bodyBg()).toContain("blackhole-still");
+});
+
+test("?tier=none shows the prebaked still behind the page", async () => {
+  await open("?tier=none");
+  expect(await bodyBg()).toContain("blackhole-still");
 });
 
 test("high tier keeps ray tracing", async () => {
@@ -136,6 +143,11 @@ test("high tier keeps ray tracing", async () => {
   const t0 = await traced();
   await sleep(1000);
   expect(await traced()).toBeGreaterThan(t0);
+  // the prebaked still is only fetched by pages that show it
+  const webp = await driver.executeScript<string[]>(
+    `return performance.getEntriesByType("resource").map(e=>e.name).filter(n=>/\\.webp/.test(n))`,
+  );
+  expect(webp).toEqual([]);
 });
 
 test("still tier: no continuous rendering, panels still open", async () => {

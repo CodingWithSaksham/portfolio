@@ -3,6 +3,7 @@ import "./index.css";
 import { experience, hero, projects, services, workWithMe } from "./content";
 import { sceneStateFor, sectionFromHash, type Section } from "./routing";
 import { SceneCanvas } from "./SceneCanvas";
+import { setStill } from "./scene/still";
 import { detectTier, readTierEnv, TIER_CONFIG, type Tier } from "./scene/tier";
 
 const TIERS = ["high", "low", "still", "none"];
@@ -87,6 +88,12 @@ export function App() {
     d.sceneTier = tier;
     d.particles = particles ? "on" : "off";
   }, [state, tier, particles]);
+
+  useEffect(() => {
+    if (tier !== "none") return;
+    setStill(true);
+    return () => setStill(false);
+  }, [tier]);
 
   const toggle = () => {
     if (tier === "none") return;
