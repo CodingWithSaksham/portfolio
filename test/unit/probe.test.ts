@@ -60,8 +60,18 @@ test("probe: forced high steps the scale but never downgrades", () => {
   expect(r).toMatchObject({ tier: "high", scales: [0.6, 0.5, 0.4] });
 });
 
-test("probe: stalls (hidden tab) are not counted", () => {
-  expect(run([...warmup, ...Array(40).fill(5000)])).toBeNull();
+test("probe: an isolated stall (hidden tab: one long gap) is not counted", () => {
+  expect(run([...warmup, ...Array(20).fill(16), 5000, ...Array(40).fill(16)])).toMatchObject({ tier: "high", scales: [] });
+});
+
+test("probe: consecutive traced frames of 1 s or more are a slow GPU, not a stall: down the ladder, then low", () => {
+  expect(run([...warmup, ...Array(40).fill(1200)])).toMatchObject({ tier: "low", scales: [0.4] });
+  expect(run([...warmup, ...Array(40).fill(1200)], "high", true)?.tier).toBe("high");
+});
+
+test("probe: under 5 fps the bottom rung hits its time cap with < 30 samples and still downgrades (not when forced)", () => {
+  expect(run([...warmup, ...Array(60).fill(500)])?.tier).toBe("low");
+  expect(run([...warmup, ...Array(60).fill(500)], "high", true)?.tier).toBe("high");
 });
 
 /** Feeds (delta, traced) pairs through the traced gate; returns the verdict and scales, or null if it never finished. */

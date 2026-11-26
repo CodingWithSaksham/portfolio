@@ -4,7 +4,7 @@ import { nextScale, SCALE_LADDER } from "./scene/raymarch/math";
 import { shouldDowngrade, TIER_CONFIG, type Tier } from "./scene/tier";
 
 const PROBE_SAMPLES = 30; // shouldDowngrade's minimum
-const PROBE_CAP_MS = 6000; // shortcut: below ~5 fps the cap ends the probe with < 30 samples and no downgrade; raise the cap if that matters
+const PROBE_CAP_MS = 6000; // bottom rung ends here at the latest; fewer than 30 frames by then means under 5 fps
 const PROBE_SKIP = 10; // first traced frames: first use of the program and render target, and page load still settling
 const RUNG_MS = 1000; // each scale rung is judged on up to 1 s of frames, so a slow GPU reaches the bottom quickly
 const RUNG_SKIP = 3; // frames after a scale change, while the target is reallocated
@@ -25,9 +25,11 @@ export function createProbe(tier: Tier, forced: boolean, setScale: (s: number) =
   let frames = 0;
   let skip = PROBE_SKIP;
   let scale: number = TIER_CONFIG.high.startScale;
+  let slowRun = 0;
   return (d: number): Tier | null => {
-    if (++frames > skip && d < 1000) {
-      // d >= 1000 means the tab was hidden or stalled; not a frame-rate signal
+    slowRun = d >= 1000 ? slowRun + 1 : 0;
+    // One gap of 1 s or more is a hidden tab or a stall, not a frame-rate signal; a run of them is a GPU that slow.
+    if (++frames > skip && (d < 1000 || slowRun > 1)) {
       deltas.push(d);
       elapsed += d;
     }
@@ -45,6 +47,7 @@ export function createProbe(tier: Tier, forced: boolean, setScale: (s: number) =
     }
     // Bottom rung. End on sample count so slow devices still reach shouldDowngrade's 30-sample minimum; the cap stops a stalling probe.
     if (deltas.length < PROBE_SAMPLES && elapsed < PROBE_CAP_MS) return null;
+    if (deltas.length < PROBE_SAMPLES) return tier === "high" && !forced ? "low" : tier; // capped: under 5 fps
     return downgradeTo(tier, forced, deltas);
   };
 }
