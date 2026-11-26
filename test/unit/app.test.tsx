@@ -113,6 +113,7 @@ test("?tier=none renders no canvas but all panel content", () => {
   render(<App />);
   expect(document.querySelector("canvas")).toBeNull();
   expect(html.dataset.sceneTier).toBe("none");
+  expect(html.style.getPropertyValue("--still")).toContain("blackhole-still");
   expect(screen.getByRole("heading", { name: /work with me/i })).toBeTruthy();
   expect(screen.getByText(/Maruti Suzuki/)).toBeTruthy();
   go("#services");

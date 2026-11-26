@@ -7,6 +7,7 @@ import { createRaymarch, type TraceView } from "./raymarch";
 import { placement, projection } from "./raymarch/math";
 import { createPost } from "./raymarch/post";
 import { createShards } from "./shards";
+import { setStill } from "./still";
 import { postPixelRatio } from "./raymarch/overlay-math";
 
 export type SceneState = "home" | "warp" | "dive";
@@ -61,6 +62,7 @@ function rendererName(renderer: THREE.WebGLRenderer): string | null {
 /** Software renderers (unless the tier is forced) get the prebaked still instead of ray tracing. */
 function showPrebakedStill(on: boolean) {
   // index.css keys off this attribute to show src/assets/blackhole-still.webp (tier none uses data-scene-tier instead).
+  setStill(on);
   if (on) document.documentElement.dataset.sceneStill = "prebaked";
   else delete document.documentElement.dataset.sceneStill;
 }

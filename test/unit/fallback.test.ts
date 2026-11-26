@@ -13,11 +13,21 @@ test("tier none and the unforced software renderer both show the still", () => {
   expect(css).toContain('html[data-scene-tier="none"]');
   expect(css).toContain('html[data-scene-still="prebaked"]');
   const r = rule('html[data-scene-still="prebaked"]');
-  expect(r).toContain("blackhole-still.webp");
+  expect(r).toContain("var(--still)");
+  expect(css).not.toContain("blackhole-still"); // the file is only requested once still.ts sets --still
   expect(r).toContain("cover");
   expect(r).toContain("74% 31%");
 });
 
 test("portrait and phones re-aim the still at 70% 30%", () => {
   expect(css).toMatch(/@media \(max-width: 768px\), \(orientation: portrait\)[^{]*\{[^@]*70% 30%/);
+});
+
+test("setStill sets and clears --still", async () => {
+  const { setStill } = await import("../../src/scene/still");
+  const v = () => document.documentElement.style.getPropertyValue("--still");
+  setStill(true);
+  expect(v()).toContain("blackhole-still");
+  setStill(false);
+  expect(v()).toBe("");
 });
