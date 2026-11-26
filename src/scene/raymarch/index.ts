@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { DISK_GLSL } from "./disk.glsl";
 import { GEODESIC_GLSL } from "./geodesic.glsl";
 import { OVERLAYS_GLSL } from "./overlays.glsl";
-import { B_CRIT, nextBandRows, paceBaseline } from "./math";
+import { B_CRIT, gasFrame, nextBandRows, paceBaseline } from "./math";
 
 export interface RaymarchOpts {
   steps: number;
   samples: number;
+  /** R2: software renderer (forced tier only): compile the gas without its noise (GAS_LITE in disk.glsl.ts). */
+  gasLite?: boolean;
 }
 
 /** Camera for the traced view: position, basis (right, up, forward) and the off-centre projection from math.ts. */
@@ -78,13 +80,17 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
     uCamBasis: { value: new THREE.Matrix3() },
     uProj: { value: new THREE.Vector4() },
     uPixel: { value: 0.001 },
+    // R2 gas hook: the disk's strata frame (disk.glsl.ts), set once from the home camera by setGasCamera.
+    uGasCam: { value: new THREE.Vector3(0, 0, 40) },
+    uGasUp: { value: new THREE.Vector3(0, 1, 0) },
+    uGasFwd: { value: new THREE.Vector3(0, 0, -1) },
   };
   const quad = new THREE.PlaneGeometry(2, 2);
   const traceMat = new THREE.ShaderMaterial({
     vertexShader: clipVert,
     fragmentShader: traceFrag,
     uniforms,
-    defines: { STEPS: opts.steps, SAMPLES: opts.samples },
+    defines: { STEPS: opts.steps, SAMPLES: opts.samples, ...(opts.gasLite ? { GAS_LITE: 1 } : {}) },
     depthTest: false,
     depthWrite: false,
   });
@@ -167,6 +173,13 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
       uniforms.uCamBasis.value.copy(v.basis);
       uniforms.uProj.value.set(v.shiftX, v.shiftY, v.tanX, v.tanY);
       uniforms.uPixel.value = (2 * v.tanX) / target.width;
+    },
+    /** R2 gas hook: the home camera position; the disk's thin strata are laid out in its screen height. */
+    setGasCamera(pos: THREE.Vector3) {
+      const g = gasFrame([pos.x, pos.y, pos.z]);
+      uniforms.uGasCam.value.fromArray(g.cam);
+      uniforms.uGasUp.value.fromArray(g.up);
+      uniforms.uGasFwd.value.fromArray(g.fwd);
     },
     setFade(f: number) {
       showMat.uniforms.uFade!.value = f;
