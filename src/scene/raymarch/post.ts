@@ -52,7 +52,11 @@ const gradeShader = {
       float rr = length(vec2(css.x, uCss.y - css.y) - uHole.xy);
       float band = smoothstep(0.9 * uHole.z, 1.1 * uHole.z, rr) * (1.0 - smoothstep(1.3 * uHole.z, 1.6 * uHole.z, rr));
       float brush = (ringStreak(rr * 0.6) - 0.5) * (0.7 + 0.6 * ringStreak(rr * 0.11 + 9.0));
-      c.rgb *= 1.0 + 0.3 * brush * band * uRing * smoothstep(0.3, 0.75, lum);
+      float ringLit = band * uRing * smoothstep(0.3, 0.75, lum);
+      c.rgb *= 1.0 + 0.07 * brush * ringLit;
+      // the ring is brightest and pinkest on its lower-left (#e9dfe2 in the reference), dimmer and greyer on its top-right
+      vec2 dv = (vec2(css.x, uCss.y - css.y) - uHole.xy) / max(rr, 1.0);
+      c.rgb *= 1.0 + ringLit * dot(dv, vec2(-0.7071, 0.7071)) * vec3(0.07, 0.02, 0.045);
 
       // scanlines on the bright areas only
       float wave = 0.5 + 0.5 * cos(6.2831853 * css.y / ${SCAN_PERIOD.toFixed(1)});

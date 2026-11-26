@@ -25,9 +25,9 @@ export const GEODESIC_GLSL = /* glsl */ `
     T *= 1.0 - c.a;
   }
 
-  // Orbit lines and riders stay visible over the gas they lens across: weighted toward full strength once gas has built up.
+  // Orbit lines and riders stay visible over the gas they lens across: a quarter of their strength survives the gas.
   void overLine(inout vec3 col, inout float T, vec4 c) {
-    col += mix(T, 1.0, 0.6) * c.rgb;
+    col += mix(T, 1.0, 0.25) * c.rgb;
     T *= 1.0 - c.a;
   }
 

@@ -41,6 +41,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
     float c = dot(rh, h);
     // radial pixel footprint at this point (the plane is seen at a grazing angle)
     float fp = dl * uPixel * sqrt(c * c / max(d.y * d.y, 0.04) + (1.0 - c * c));
+    float nearHalf = 1.0 - 0.8 * smoothstep(0.1, 0.7, c); // c > 0: behind the hole; the lensed far halves stay faint
 
     vec4 res = vec4(0.0);
     if (r > ORBIT_R0 * 0.93 && r < ORBIT_R1 * 1.07) {
@@ -53,7 +54,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
       float mask = 1.0;
       if (km == 1.0) mask = step(fract(ph * rk * 3.0), 0.7); // dashed
       if (km == 3.0) mask = step(fract(ph * rk * 9.0), 0.25); // dotted
-      float a = (0.08 - 0.025 * k / (ORBIT_N - 1.0)) * line * mask;
+      float a = (0.028 - 0.01 * k / (ORBIT_N - 1.0)) * nearHalf * line * mask;
       vec3 col = vec3(0.86, 0.9, 1.0);
 #ifndef GAS_LITE // software renderers on the animated tier: no riders or dust (their code makes SwiftShader frames take seconds)
       if (mod(k, 2.0) > 0.5) { // riders on the odd lines, Keplerian
@@ -63,7 +64,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
           vec3 rc = vec3(rk * cos(aj), 0.0, rk * sin(aj));
           vec2 o = ovPixelOffset(p, rc); // round on screen, whatever the viewing angle
           float dotI = exp(-dot(o, o) / 2.2);
-          a = max(a, 0.95 * dotI);
+          a = max(a, 0.8 * nearHalf * dotI);
           col = mix(col, vec3(1.0), dotI);
         }
       }
@@ -82,12 +83,12 @@ export const OVERLAYS_GLSL = /* glsl */ `
       float iu = floor(cu);
       vec2 id = vec2(ir, mod(iu, nA));
       float hh = hash12(id + 3.7);
-      if (hh < 0.34) {
+      if (hh < 0.18) {
         float rr = (ir + 0.15 + 0.7 * hash12(id + 11.3)) * DUST_CELL;
         float aa = (iu + 0.15 + 0.7 * hash12(id + 23.9)) / nA * OV_TAU + om * t;
         vec2 o = ovPixelOffset(p, vec3(rr * cos(aa), 0.0, rr * sin(aa)));
         float fade = smoothstep(DISK_RIN, DISK_RIN + 0.8, r) * (1.0 - smoothstep(DISK_ROUT * 0.55, DISK_ROUT * 0.9, r));
-        float a = (0.45 + 2.2 * hh) * exp(-dot(o, o) / 1.1) * fade;
+        float a = (0.3 + 2.0 * hh) * nearHalf * exp(-dot(o, o) / 1.1) * fade;
         a = min(a, 0.95);
         res.rgb += vec3(1.0, 0.95, 0.92) * a * (1.0 - res.a);
         res.a += a * (1.0 - res.a);
