@@ -7,6 +7,8 @@ import { B_CRIT, gasFrame, nextBandRows, paceBaseline } from "./math";
 export interface RaymarchOpts {
   steps: number;
   samples: number;
+  /** R2: software renderer (forced tier only): compile the gas without its noise (GAS_LITE in disk.glsl.ts). */
+  gasLite?: boolean;
 }
 
 /** Camera for the traced view: position, basis (right, up, forward) and the off-centre projection from math.ts. */
@@ -88,7 +90,7 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
     vertexShader: clipVert,
     fragmentShader: traceFrag,
     uniforms,
-    defines: { STEPS: opts.steps, SAMPLES: opts.samples },
+    defines: { STEPS: opts.steps, SAMPLES: opts.samples, ...(opts.gasLite ? { GAS_LITE: 1 } : {}) },
     depthTest: false,
     depthWrite: false,
   });

@@ -106,7 +106,8 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
   renderer.setPixelRatio(dpr);
   const forced = new URLSearchParams(location.search).get("tier") === tier;
-  const prebaked = !forced && isSoftwareRenderer(rendererName(renderer));
+  const software = isSoftwareRenderer(rendererName(renderer));
+  const prebaked = !forced && software;
   showPrebakedStill(prebaked);
 
   const scene = new THREE.Scene();
@@ -114,7 +115,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   scene.add(camera); // so its child streaks render
   const holeWorld = new THREE.Vector3(); // the hole's spot on the z = 0 plane, where the raster camera dives
 
-  const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples });
+  const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples, gasLite: software });
   rm.setGasCamera(traceView(1, 0).pos); // the gas strata follow the home view (its position doesn't depend on aspect)
   // Phones get a lighter still frame.
   rm.setScale(!cfg.animated && window.innerWidth <= 768 ? 0.75 : cfg.startScale);

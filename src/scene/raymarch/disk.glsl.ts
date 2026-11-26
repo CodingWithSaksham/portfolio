@@ -118,8 +118,12 @@ export const DISK_GLSL = /* glsl */ `
     float d = abs(2.0 * fract(uA) - 1.0);
     float wA = smoothstep(0.0, 1.0, 0.5 + (0.5 - d) / PHASE_XFADE);
     float g = 0.0;
+#ifdef GAS_LITE
+    g = 0.3; // software renderers (forced ?tier= only): smooth gas; the noise code makes SwiftShader frames take seconds
+#else
     if (wA > 0.0) g += wA * gasLayer(r, phi, sy, (fract(uA) - 0.5) * PHASE_PERIOD, floor(uA), far, fineAmt);
     if (wA < 1.0) g += (1.0 - wA) * gasLayer(r, phi, sy, (fract(uA + 0.5) - 0.5) * PHASE_PERIOD, floor(uA + 0.5) + 0.5, far, fineAmt);
+#endif
 
     float inner = exp(-max(r - GAS_R0, 0.0) / 2.2);
     float floorD = 0.5 * (1.0 - smoothstep(4.0, 5.5, r)) * (1.0 - 0.8 * far); // the inner band stays near-opaque, the outer gas has dark gaps
@@ -154,12 +158,14 @@ export const DISK_GLSL = /* glsl */ `
     // Rays coming up (the squeezed image under the hole) get none: there the streaks would be sub-pixel and alias.
     float far = smoothstep(0.35, 0.85, -p.z / r) * smoothstep(3.2, 4.2, r); // the arch top; the ring annulus stays smooth
     float down = -rayDir.y; // > 0: the ray comes down onto the plane
+#ifndef GAS_LITE
     if (far > 0.01 && down > 0.04) {
       vec2 xc = p.xz - rayDir.xz * (p.y / rayDir.y); // math.ts planeCrossing
       float uc = (atan(xc.y, xc.x) + 0.03 * t) / GAS_TAU; // slow drift along the orbit
       float st = filament(gasNoise(vec3(length(xc) * 12.0, uc * 6.0, 0.0), 6.0), 0.6, 0.25);
       bright *= mix(1.0, 0.55 + 1.5 * st, far * smoothstep(0.04, 0.12, down));
     }
+#endif
     return c * KAPPA * density * bright * mix(1.0, g * g * g, 0.4);
   }
 `;
