@@ -40,6 +40,10 @@ const html = (attr: string) => driver.executeScript<string | null>(`return docum
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function open(query: string, hash = "") {
+  // SwiftShader traces every high-tier frame on the CPU; a smaller (still desktop-layout) window keeps those
+  // frames under the renderer's 10 s message timeout when the machine is loaded. Other tiers keep 1280x800.
+  const [width, height] = query.includes("tier=high") ? [960, 600] : [1280, 800];
+  await driver.manage().window().setRect({ width, height });
   await driver.get("about:blank");
   await driver.get(`${base}/${query}${hash}`);
   await driver.executeScript("try{localStorage.clear()}catch(e){}");
@@ -198,12 +202,14 @@ test("pointer movement over canvas keeps rendering without console errors", asyn
   await runningFrames();
   await driver.manage().logs().get(logging.Type.BROWSER); // drain earlier entries
   const f0 = await frame();
+  const [w, h] = await driver.executeScript<[number, number]>("return [innerWidth, innerHeight]");
+  const at = (fx: number, fy: number) => ({ x: Math.round(w * fx), y: Math.round(h * fy) }); // inside the viewport
   await driver
     .actions({ async: true })
-    .move({ x: 200, y: 200 })
-    .move({ x: 600, y: 400 })
-    .move({ x: 900, y: 300 })
-    .move({ x: 400, y: 600 })
+    .move(at(0.2, 0.3))
+    .move(at(0.6, 0.6))
+    .move(at(0.9, 0.4))
+    .move(at(0.4, 0.85))
     .perform();
   await sleep(500);
   expect(await frame()).toBeGreaterThan(f0);
