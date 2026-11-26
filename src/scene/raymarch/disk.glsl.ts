@@ -93,7 +93,7 @@ export const DISK_GLSL = /* glsl */ `
     if (r < DISK_RIN || r > DISK_ROUT) return 0.0;
     // Thin dense inner annulus, its own smooth term: its lensed images are the crisp photon ring.
     float yi = p.y / (0.04 + 0.03 * r);
-    float ring = 4.0 * smoothstep(DISK_RIN, DISK_RIN + 0.2, r) * smoothstep(3.4, 2.6, r) * exp(-yi * yi * yi * yi);
+    float ring = 4.0 * smoothstep(DISK_RIN, DISK_RIN + 0.2, r) * (1.0 - smoothstep(2.6, 3.4, r)) * exp(-yi * yi * yi * yi);
     float knot = 0.5 * gasKnot(p); // smooth, so it reads as one glow rather than streaks
     float H = 0.03 + 0.03 * r;
     // Cheap reject before the atan and the noise (env < 1e-3 there): outside the gas radii, below it, or above the tallest plume.
