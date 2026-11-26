@@ -4,7 +4,7 @@ const f = (n: number) => n.toFixed(5);
 
 /**
  * Stylised layers drawn inside the ray march so they lens (mirrors overlay-math.ts).
- * Uniforms used: uCamPos, uCamBasis (columns right, up, forward), uPixel (radians per traced pixel). Helpers: hash12. Constants: B_CRIT, DISK_RIN, DISK_ROUT.
+ * Uniforms used: uCamPos, uCamBasis (columns right, up, forward), uPixel (radians per traced pixel), uStarPixel (uPixel of the home view, so stars hold still in the dive). Helpers: hash12. Constants: B_CRIT, DISK_RIN, DISK_ROUT.
  * - overlayDiskCrossing(p, t): where a bent ray crosses y = 0 at p: 12 orbit lines, riders and dust; premultiplied rgba, composited in depth order with the gas.
  * - overlayGrid(rayPos, rayDir, captured): rayPos/rayDir are the straight camera ray. captured: the grid on the shadow sphere (premultiplied, composited over the fill);
  *   not captured: the faint shell in front of the gas (composited over everything).
@@ -149,7 +149,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
     else if (a.y > a.z) { q = dir.xz / a.y; face = dir.y > 0.0 ? 2.0 : 3.0; }
     else { q = dir.xy / a.z; face = dir.z > 0.0 ? 4.0 : 5.0; }
     const float CELL_PX = 48.0;
-    vec2 g = q / (CELL_PX * uPixel);
+    vec2 g = q / (CELL_PX * uStarPixel);
     vec2 id = floor(g) + face * 17.0;
     vec2 fr = fract(g);
     if (hash12(id + 7.7) < 0.94) return vec3(0.0);

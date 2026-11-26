@@ -35,7 +35,9 @@ html[data-scene-still="prebaked"] body {
 @media (max-width: 768px), (orientation: portrait) {
   html[data-scene-tier="none"] body,
   html[data-scene-still="prebaked"] body {
-    background-position: 70% 30%;
+    /* Centre the hole (x = 0.74 of the still) horizontally: under cover, 74% - 24vw puts it at 50vw whatever the scale;
+       max(.., 100%) keeps the image's right edge on screen when it is too narrow for that (near-square, width-bound). */
+    background-position: max(74% - 24vw, 100%) 30%;
   }
 }
 a {

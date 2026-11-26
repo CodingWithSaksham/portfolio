@@ -5,7 +5,7 @@ import { shouldDowngrade, TIER_CONFIG, type Tier } from "./scene/tier";
 
 const PROBE_SAMPLES = 30; // shouldDowngrade's minimum
 const PROBE_CAP_MS = 6000; // shortcut: below ~5 fps the cap ends the probe with < 30 samples and no downgrade; raise the cap if that matters
-const PROBE_SKIP = 10; // first frames include shader compiles
+const PROBE_SKIP = 10; // first traced frames: first use of the program and render target, and page load still settling
 const RUNG_MS = 1000; // each scale rung is judged on up to 1 s of frames, so a slow GPU reaches the bottom quickly
 const RUNG_SKIP = 3; // frames after a scale change, while the target is reallocated
 
@@ -49,6 +49,20 @@ export function createProbe(tier: Tier, forced: boolean, setScale: (s: number) =
   };
 }
 
+/**
+ * Feeds the probe only the rAF deltas of frames that ray traced (`traced`, the __scene counter, went up since the last call).
+ * While the shader compiles or the traced layer is faded out (a panel is open), frames are raster-only and fast; judging
+ * those would keep a slow GPU at the top scale for good. A page parked in a panel is never judged; probing starts once tracing runs.
+ */
+export function gateOnTraced(probe: (d: number) => Tier | null) {
+  let prev = Infinity;
+  return (d: number, traced: number): Tier | null => {
+    const counted = traced > prev; // a reset to 0 (new scene) counts again from its next trace
+    prev = traced;
+    return counted ? probe(d) : null;
+  };
+}
+
 export function SceneCanvas({
   tier,
   forced,
@@ -83,11 +97,12 @@ export function SceneCanvas({
   useEffect(() => {
     // Forced high still walks the scale ladder; it just never downgrades.
     if (tier !== "high" || probed.current) return;
-    const frame = createProbe(tier, forced, (s) => handle.current?.setScale(s));
+    const frame = gateOnTraced(createProbe(tier, forced, (s) => handle.current?.setScale(s)));
     let raf = 0;
     let last = 0;
     const step = (now: number) => {
-      const next = frame(last ? now - last : 0);
+      if (window.__scene.tier !== "high") return; // no live scene (setup failed): nothing will ever trace
+      const next = frame(last ? now - last : 0, window.__scene.traced);
       last = now;
       if (!next) {
         raf = requestAnimationFrame(step);
