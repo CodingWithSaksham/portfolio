@@ -25,6 +25,12 @@ export const GEODESIC_GLSL = /* glsl */ `
     T *= 1.0 - c.a;
   }
 
+  // Orbit lines and riders stay visible over the gas they lens across: weighted toward full strength once gas has built up.
+  void overLine(inout vec3 col, inout float T, vec4 c) {
+    col += mix(T, 1.0, 0.6) * c.rgb;
+    T *= 1.0 - c.a;
+  }
+
   // Gas along the straight segment a→b (one geodesic step), split at the y = 0 crossing so the overlay lands in depth order.
   void sampleSegment(vec3 a, vec3 b, vec3 dir, float t, float jitter, inout vec3 col, inout float T, inout int budget) {
     float ya = a.y, yb = b.y;
@@ -50,7 +56,7 @@ export const GEODESIC_GLSL = /* glsl */ `
         if (k >= n || budget <= 0 || T < 0.02) break;
         float s = s0 + (s1 - s0) * (float(k) + jitter) / float(n);
         if (s > sCross) {
-          over(col, T, overlayDiskCrossing(mix(a, b, sCross), t));
+          overLine(col, T, overlayDiskCrossing(mix(a, b, sCross), t));
           sCross = 2.0;
         }
         vec3 q = mix(a, b, s);
@@ -61,7 +67,7 @@ export const GEODESIC_GLSL = /* glsl */ `
         T *= exp(-dens * KAPPA * ds);
       }
     }
-    if (sCross <= 1.0) over(col, T, overlayDiskCrossing(mix(a, b, sCross), t));
+    if (sCross <= 1.0) overLine(col, T, overlayDiskCrossing(mix(a, b, sCross), t));
   }
 
   vec4 march(vec3 ro, vec3 rd, float t, float jitter) {
@@ -104,6 +110,9 @@ export const GEODESIC_GLSL = /* glsl */ `
       bg = vec4(fill * (1.0 - g.a) + g.rgb, 1.0);
     }
     col += T * bg.rgb;
-    return vec4(col, 1.0 - T * (1.0 - bg.a));
+    float alpha = 1.0 - T * (1.0 - bg.a);
+    vec4 shell = overlayGrid(ro, rd, false); // the faint grid shell sits in front of the gas
+    if (!escaped) shell *= 1.0 - T; // not over the bare shadow (it has its own grid)
+    return vec4(col * (1.0 - shell.a) + shell.rgb, alpha + shell.a * (1.0 - alpha));
   }
 `;

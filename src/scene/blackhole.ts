@@ -6,6 +6,8 @@ import { createInteractiveStars, type Pointer } from "./stars";
 import { createRaymarch, type TraceView } from "./raymarch";
 import { placement, projection } from "./raymarch/math";
 import { createPost } from "./raymarch/post";
+import { createShards } from "./shards";
+import { postPixelRatio } from "./raymarch/overlay-math";
 
 export type SceneState = "home" | "warp" | "dive";
 
@@ -126,6 +128,10 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   const blackout = makeBlackout();
   scene.add(blackout);
   const post = createPost(renderer, scene, camera, dpr);
+  const shards = createShards();
+  scene.add(shards.object);
+  let cssW = 1;
+  let cssH = 1;
 
   let state: SceneState = "home";
   let time = 0;
@@ -142,6 +148,8 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   // Interactive star layer ("particles" toggle).
   const layer = createInteractiveStars({ count: tier === "high" ? 1500 : 600, animated: moving });
   scene.add(layer.object);
+  // the scene draws into the post chain at postPixelRatio, so point sizes must use it, not the screen dpr
+  (layer.object.material as THREE.ShaderMaterial).uniforms.uPixelRatio!.value = postPixelRatio(dpr);
   const pointer: Pointer = { x: 0, y: 0, active: false };
   const onPointer = (e: PointerEvent) => Object.assign(pointer, { x: e.clientX, y: e.clientY, active: true });
   // pointerout with no relatedTarget = the pointer left the window (touch fires it after a finger lifts).
@@ -158,10 +166,13 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     const h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
     post.setSize(w, h);
+    cssW = w;
+    cssH = h;
     camera.aspect = w / h;
     const f = placement(camera.aspect);
     const halfH = CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
     holeWorld.set((2 * f.x - 1) * halfH * camera.aspect, (1 - 2 * f.y) * halfH, 0);
+    post.setHole(f.x * w, f.y * h, f.r * w);
     rm.setSize(w, h); // CSS pixels: a HiDPI screen doesn't multiply the tracing cost
     if (!cfg.animated) rm.setView(traceView(camera.aspect, 0), 0);
   }
@@ -177,6 +188,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     const dv = diveValues(diveAmt);
 
     rm.setFade(wv.diskFade * (1 - dv.black));
+    shards.update(cssW, cssH, time, cfg.animated, wv.diskFade * (1 - dv.black));
     const su = streaks.material.uniforms;
     su.uWarp!.value = wv.uWarp + dv.uWarp;
     su.uLen!.value = wv.streakLen + dv.streakLen;
@@ -217,7 +229,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     last = now;
     layer.update(dt, pointer, camera);
     trace(dtMs, now);
-    post.render(bloom);
+    post.render(bloom, { time, animated: cfg.animated, ring: 1 - diveAmt });
     dirty = false;
     window.__scene.frame++;
     if (moving || owed()) raf = requestAnimationFrame(tick);
@@ -287,6 +299,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
         }
       });
       layer.dispose();
+      shards.dispose();
       rm.dispose();
       post.dispose();
       renderer.dispose();
