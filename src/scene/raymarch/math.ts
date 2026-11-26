@@ -109,3 +109,75 @@ export function nextScale(scale: number, fps: number): number | null {
   const want = scale * Math.sqrt(fps / TARGET_FPS); // pixel cost ∝ scale²
   return lower.find((s) => s <= want) ?? lower[lower.length - 1]!;
 }
+
+// ---- Disk gas (R2): mirrors of disk.glsl.ts, which embeds these constants. t in seconds.
+
+/** Angular speed at r = 1 (rad/s): inner gas at r = 3 laps in about a minute. */
+export const OMEGA0 = 0.6;
+/** Life of one noise phase layer (s). Two layers half a period apart cross-fade so the Keplerian shear never winds up. */
+export const PHASE_PERIOD = 40;
+/** Fraction of a layer's life spent cross-fading; outside it only one layer is evaluated. */
+export const PHASE_XFADE = 0.3;
+
+const smooth01 = (x: number) => {
+  const c = Math.min(Math.max(x, 0), 1);
+  return c * c * (3 - 2 * c);
+};
+const fract = (x: number) => x - Math.floor(x);
+
+/** Keplerian angular speed, ω ∝ r^-1.5. */
+export const keplerOmega = (r: number) => OMEGA0 * r ** -1.5;
+
+/** Noise coordinate along the orbit, in turns: (φ + ω(r)·tau) / 2π. Fixed on a gas parcel, which moves toward -φ (R1 velocity). */
+export const orbitCoord = (r: number, phi: number, tau: number) => (phi + keplerOmega(r) * tau) / (2 * Math.PI);
+
+export interface PhaseLayer {
+  /** Layer-local time in [-P/2, P/2]; the noise is sampled at orbit angle φ + ω(r)·tau. */
+  tau: number;
+  /** Blend weight; the two weights sum to 1. */
+  w: number;
+  /** Changes when the layer resets (at w = 0); offsets the noise so each life is a fresh pattern. */
+  seed: number;
+}
+
+/** Two cross-fading phase layers (flow-map trick). Weights depend on t only, so the GLSL skip branch is uniform. */
+export function phaseLayers(t: number): [PhaseLayer, PhaseLayer] {
+  const u = t / PHASE_PERIOD;
+  const layer = (v: number, w: number, seedOffset: number): PhaseLayer => ({ tau: (fract(v) - 0.5) * PHASE_PERIOD, w, seed: Math.floor(v) + seedOffset });
+  const d = Math.abs(2 * fract(u) - 1); // 1 when layer a resets, 0 mid-life
+  const wa = smooth01(0.5 + (0.5 - d) / PHASE_XFADE);
+  return [layer(u, wa, 0), layer(u + 0.5, 1 - wa, 0.5)]; // +0.5 keeps b's seed distinct from a's
+}
+
+/** Ridged threshold remap of a [0,1] noise value: thin bright strands where n ≈ 0.5, dark gaps elsewhere. */
+export function filament(n: number, threshold: number, width: number): number {
+  const ridge = 1 - Math.abs(2 * n - 1);
+  return smooth01((ridge - threshold) / width);
+}
+
+export interface GasFrame {
+  cam: V3;
+  up: V3;
+  fwd: V3;
+}
+
+/** The gas strata frame: the home camera looking at the hole, with an un-rolled up vector so strata follow the disk's major axis. */
+export function gasFrame(cam: V3): GasFrame {
+  const n = Math.hypot(cam[0], cam[1], cam[2]);
+  const fwd: V3 = [-cam[0] / n, -cam[1] / n, -cam[2] / n];
+  const rn = Math.hypot(fwd[0], fwd[2]);
+  const right: V3 = [-fwd[2] / rn, 0, fwd[0] / rn]; // fwd × world up
+  return { cam, fwd, up: cross(right, fwd) };
+}
+
+/** Home-camera screen height of p (r_s at the hole's distance): constant along every home-view ray. */
+export function gasScreenY(p: V3, f: GasFrame): number {
+  const d: V3 = [p[0] - f.cam[0], p[1] - f.cam[1], p[2] - f.cam[2]];
+  return (Math.hypot(...f.cam) * dot(d, f.up)) / dot(d, f.fwd);
+}
+
+/** Where the straight ray through p along dir crosses y = 0, as (x, z). Fixed along the ray: diskEmission keys the arch streaks to it. */
+export function planeCrossing(p: V3, dir: V3): [number, number] {
+  const s = p[1] / dir[1];
+  return [p[0] - dir[0] * s, p[2] - dir[2] * s];
+}
