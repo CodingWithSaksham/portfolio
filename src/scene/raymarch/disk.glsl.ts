@@ -22,7 +22,7 @@ export const DISK_GLSL = /* glsl */ `
   const float PHASE_PERIOD = ${f(PHASE_PERIOD)};
   const float PHASE_XFADE = ${f(PHASE_XFADE)};
   const float GAS_TAU = 6.28318530718;
-  // The warm knot on the approaching (left) side: a compact glow, fixed in the lab frame, at about (0.42, 0.35) of the viewport.
+  // The warm knot on the approaching (left) side: a soft glow that blends into the band, fixed in the lab frame, at about (0.42, 0.35) of the viewport.
   const vec3 KNOT_C = vec3(-6.1, 0.05, 2.3);
 
   float diskHalfHeight(float r) {
@@ -68,7 +68,7 @@ export const DISK_GLSL = /* glsl */ `
   }
 
   float gasKnot(vec3 p) {
-    vec3 d = (p - KNOT_C) / vec3(0.9, 0.35, 1.1);
+    vec3 d = (p - KNOT_C) / vec3(1.2, 0.3, 1.4);
     return exp(-dot(d, d));
   }
 
@@ -77,14 +77,14 @@ export const DISK_GLSL = /* glsl */ `
   float gasLayer(float r, float phi, float sy, float tau, float seed, float far, float fineAmt) {
     float u = (phi + OMEGA0 * pow(r, -1.5) * tau) / GAS_TAU; // orbit coordinate in turns (the gas moves to -phi)
     float z = sy + seed * 3.17;
-    float clump = smoothstep(0.3, 0.8, gasNoise(vec3(r * 0.6, u * 8.0, z * 4.0), 8.0)); // long lanes, not round holes
-    float w = max(smoothstep(4.2, 6.0, r), 0.85 * far * smoothstep(3.0, 4.5, r)); // where the strands show
+    float clump = smoothstep(0.42 - 0.06 * far, 0.78, gasNoise(vec3(r * 0.8, u * 16.0, z * 4.0), 16.0)); // smoke tufts with dark gaps, stretched along the orbit
+    float w = max(smoothstep(4.2, 6.0, r), 0.5 * far * smoothstep(3.0, 4.5, r)); // where the strands show
     float edge = 1.0 - smoothstep(4.5, 8.5, r - 2.0 * (clump - 0.5)); // ragged outer edge: the clumps reach further out
     if (clump <= 0.0 || w < 0.01) return edge * clump; // skip the strand noise where it can't show (a software-GPU cost)
     float wide = filament(gasNoise(vec3(r * 1.2 + clump, u * 14.0, z * 5.0), 14.0), 0.45, 0.4);
     float fine = 0.0;
     if (fineAmt > 0.01) fine = fineAmt * filament(gasNoise(vec3(r * 2.6, u * 28.0, z * 20.0), 28.0), 0.62, 0.22);
-    float strand = 0.25 * wide + 1.2 * fine * (0.3 + 0.7 * wide) + 0.35 * (1.0 - fineAmt) * wide;
+    float strand = 0.5 * wide + 0.9 * fine * (0.15 + 0.85 * wide) + 0.35 * (1.0 - fineAmt) * wide; // smoke: fine strands only inside the wide ones
     return edge * clump * mix(1.0, 1.6 * strand, w);
   }
 
@@ -94,7 +94,7 @@ export const DISK_GLSL = /* glsl */ `
     // Thin dense inner annulus, its own smooth term: its lensed images are the crisp photon ring.
     float yi = p.y / (0.04 + 0.03 * r);
     float ring = 4.0 * smoothstep(DISK_RIN, DISK_RIN + 0.2, r) * (1.0 - smoothstep(2.6, 3.4, r)) * exp(-yi * yi * yi * yi);
-    float knot = 0.5 * gasKnot(p); // smooth, so it reads as one glow rather than streaks
+    float knot = 0.3 * gasKnot(p); // smooth, so it reads as one glow rather than streaks
     float H = 0.03 + 0.03 * r;
     // Cheap reject before the atan and the noise (env < 1e-3 there): outside the gas radii, below it, or above the tallest plume.
     if (r < 3.0 || r > 9.5 || p.y < -1.7 * H || p.y > 0.2 + 3.4 * H) return ring + knot;
@@ -126,8 +126,14 @@ export const DISK_GLSL = /* glsl */ `
 #endif
 
     float inner = exp(-max(r - GAS_R0, 0.0) / 2.2);
-    float floorD = 0.5 * (1.0 - smoothstep(4.0, 5.5, r)) * (1.0 - 0.8 * far); // the inner band stays near-opaque, the outer gas has dark gaps
-    float nearThin = 1.0 - 0.75 * smoothstep(0.45, 0.9, p.z / r) * smoothstep(5.0, 8.0, r); // the comet tail: little outer gas in front
+    // The inner band stays near-opaque, the outer gas has dark gaps. Off the far side it reaches r ~ 6.5: the near band covers
+    // the lower shadow down to the ring, and the bright band runs from the knot to the ring, as in the reference.
+    // Half as far in the front-left quadrant, so the tail keeps dark gaps below the band.
+    float f = p.z / r;
+    float nearW = smoothstep(-0.2, 0.3, f) * (1.0 - 0.5 * smoothstep(0.35, 0.6, f) * (1.0 - smoothstep(0.7, 0.95, f)) * smoothstep(0.0, 0.3, -p.x / r));
+    float reach = 2.2 * nearW + 0.6 * smoothstep(0.8, 0.95, f); // furthest straight in front of the hole
+    float floorD = 0.5 * (1.0 + nearW) * (1.0 - smoothstep(4.0 + reach, 5.5 + 0.7 * reach, r)) * (1.0 - 0.8 * far);
+    float nearThin = 1.0 - 0.5 * smoothstep(0.45, 0.9, p.z / r) * smoothstep(6.5, 9.0, r); // the comet tail: little outer gas in front
     return ring + knot + env * nearThin * (1.0 - 0.6 * pl) * (0.4 + 1.6 * inner) * (floorD + g); // the plume is tall but tenuous
   }
 
@@ -145,14 +151,17 @@ export const DISK_GLSL = /* glsl */ `
     float g = sqrt(1.0 - beta * beta) / (1.0 - beta * dot(vel, -rayDir));
     vec3 c = mix(coolWhite, blueGrey, smoothstep(3.5, 9.0, r));
     c = mix(c, pinkWhite, 0.8 * smoothstep(1.0, 1.08, g) * (1.0 - smoothstep(4.0, 8.0, r))); // pink-white on the approaching inner gas
-    c = mix(c, blueGrey, 0.6 * smoothstep(0.1, 0.7, -p.z / r)); // the far side (the lensed arch) reads blue-grey
+    // The far side (the lensed arch) reads blue-grey; the inner annulus, whose lensed images are the photon ring, pale pink-white.
+    float ringW = 1.0 - smoothstep(3.0, 3.6, r);
+    c = mix(c, blueGrey, 0.6 * smoothstep(0.1, 0.7, -p.z / r) * (1.0 - ringW));
+    c = mix(c, vec3(0.71, 0.66, 0.69), 0.7 * ringW); // pale pink-white; the grade pass warms its lower-left
     // Amber dust: far side (z < 0), left (x < 0), outer.
     float am = smoothstep(0.25, 0.8, -p.z / r) * smoothstep(-0.3, 0.4, -p.x / r) * smoothstep(4.0, 7.0, r);
     c = mix(c, amber, 0.75 * am);
     float knot = gasKnot(p);
-    c = mix(c, peach, knot);
+    c = mix(c, peach, 0.75 * knot);
     float x = max(r - GAS_R0, 0.0);
-    float bright = (0.6 + 0.4 * exp(-x / 1.5)) * (1.0 + 2.0 * knot);
+    float bright = (0.6 + 0.4 * exp(-x / 1.5)) * (1.0 + 1.0 * knot);
     // Fine concentric streaks in the lensed arch (far side, rays coming down onto it), keyed to where the ray crosses y = 0:
     // that point is fixed along the (locally straight) ray through the slab, so the streaks stay sharp with few samples.
     // Rays coming up (the squeezed image under the hole) get none: there the streaks would be sub-pixel and alias.
@@ -163,7 +172,7 @@ export const DISK_GLSL = /* glsl */ `
       vec2 xc = p.xz - rayDir.xz * (p.y / rayDir.y); // math.ts planeCrossing
       float uc = (atan(xc.y, xc.x) + 0.03 * t) / GAS_TAU; // slow drift along the orbit
       float st = filament(gasNoise(vec3(length(xc) * 12.0, uc * 6.0, 0.0), 6.0), 0.6, 0.25);
-      bright *= mix(1.0, 0.55 + 1.5 * st, far * smoothstep(0.04, 0.12, down));
+      bright *= mix(1.0, 0.8 + 0.5 * st, far * smoothstep(0.04, 0.12, down));
     }
 #endif
     return c * KAPPA * density * bright * mix(1.0, g * g * g, 0.4);
