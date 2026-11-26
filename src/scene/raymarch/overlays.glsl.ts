@@ -31,6 +31,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
 
   vec4 overlayDiskCrossing(vec3 p, float t) {
     float r = length(p.xz);
+    if ((r < ORBIT_R0 * 0.93 || r > ORBIT_R1 * 1.07) && (r < DISK_RIN || r > DISK_ROUT)) return vec4(0.0);
     float phi = atan(p.z, p.x);
     vec3 d = p - uCamPos;
     float dl = length(d);
@@ -54,6 +55,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
       if (km == 3.0) mask = step(fract(ph * rk * 9.0), 0.25); // dotted
       float a = (0.08 - 0.025 * k / (ORBIT_N - 1.0)) * line * mask;
       vec3 col = vec3(0.86, 0.9, 1.0);
+#ifndef GAS_LITE // software renderers on the animated tier: no riders or dust (their code makes SwiftShader frames take seconds)
       if (mod(k, 2.0) > 0.5) { // riders on the odd lines, Keplerian
         float ang = hash12(vec2(k, 3.3)) * OV_TAU + 4.0 * pow(rk, -1.5) * t;
         for (int j = 0; j < 2; j++) {
@@ -65,9 +67,11 @@ export const OVERLAYS_GLSL = /* glsl */ `
           col = mix(col, vec3(1.0), dotI);
         }
       }
+#endif
       res = vec4(col * a, a);
     }
 
+#ifndef GAS_LITE
     // dust: tiny bright points riding the gas, one candidate per polar cell, rotating with the Keplerian rate
     if (r > DISK_RIN && r < DISK_ROUT) {
       float ir = floor(r / DUST_CELL);
@@ -89,6 +93,7 @@ export const OVERLAYS_GLSL = /* glsl */ `
         res.a += a * (1.0 - res.a);
       }
     }
+#endif
     return res;
   }
 

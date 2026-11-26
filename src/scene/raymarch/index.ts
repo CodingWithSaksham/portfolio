@@ -7,7 +7,7 @@ import { B_CRIT, gasFrame, nextBandRows, paceBaseline } from "./math";
 export interface RaymarchOpts {
   steps: number;
   samples: number;
-  /** R2: software renderer (forced tier only): compile the gas without its noise (GAS_LITE in disk.glsl.ts). */
+  /** Software renderer on the animated tier (forced only): compile without the gas noise, riders and dust (GAS_LITE). Still frames keep the full shader. */
   gasLite?: boolean;
 }
 

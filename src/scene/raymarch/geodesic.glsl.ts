@@ -36,6 +36,9 @@ export const GEODESIC_GLSL = /* glsl */ `
     float ya = a.y, yb = b.y;
     bool crosses = (ya > 0.0) != (yb > 0.0);
     float sCross = crosses ? ya / (ya - yb) : 2.0;
+    // Evaluated once per segment, outside the sample loop: inlined there it is copied into every unrolled iteration.
+    vec4 ov = vec4(0.0);
+    if (crosses) ov = overlayDiskCrossing(mix(a, b, sCross), t);
     float H = diskHalfHeight(max(length(a.xz), length(b.xz)));
     float s0 = 0.0, s1 = 1.0;
     float dy = yb - ya;
@@ -56,7 +59,7 @@ export const GEODESIC_GLSL = /* glsl */ `
         if (k >= n || budget <= 0 || T < 0.02) break;
         float s = s0 + (s1 - s0) * (float(k) + jitter) / float(n);
         if (s > sCross) {
-          overLine(col, T, overlayDiskCrossing(mix(a, b, sCross), t));
+          overLine(col, T, ov);
           sCross = 2.0;
         }
         vec3 q = mix(a, b, s);
@@ -67,7 +70,7 @@ export const GEODESIC_GLSL = /* glsl */ `
         T *= exp(-dens * KAPPA * ds);
       }
     }
-    if (sCross <= 1.0) overLine(col, T, overlayDiskCrossing(mix(a, b, sCross), t));
+    if (sCross <= 1.0) overLine(col, T, ov);
   }
 
   vec4 march(vec3 ro, vec3 rd, float t, float jitter) {

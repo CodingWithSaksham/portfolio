@@ -117,7 +117,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   scene.add(camera); // so its child streaks render
   const holeWorld = new THREE.Vector3(); // the hole's spot on the z = 0 plane, where the raster camera dives
 
-  const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples, gasLite: software });
+  const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples, gasLite: software && cfg.animated });
   rm.setGasCamera(traceView(1, 0).pos); // the gas strata follow the home view (its position doesn't depend on aspect)
   // Phones get a lighter still frame.
   rm.setScale(!cfg.animated && window.innerWidth <= 768 ? 0.75 : cfg.startScale);
