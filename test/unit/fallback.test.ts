@@ -19,8 +19,8 @@ test("tier none and the unforced software renderer both show the still", () => {
   expect(r).toContain("74% 31%");
 });
 
-test("portrait and phones re-aim the still at 70% 30%", () => {
-  expect(css).toMatch(/@media \(max-width: 768px\), \(orientation: portrait\)[^{]*\{[^@]*70% 30%/);
+test("portrait and phones centre the still's hole horizontally", () => {
+  expect(css).toMatch(/@media \(max-width: 768px\), \(orientation: portrait\)[^{]*\{[^@]*background-position: max\(74% - 24vw, 100%\) 30%/);
 });
 
 test("setStill sets and clears --still", async () => {

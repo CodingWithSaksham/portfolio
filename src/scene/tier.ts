@@ -23,6 +23,14 @@ export function detectTier(env: TierEnv): Tier {
 
 export const isSoftwareRenderer = (name: string | null) => !!name && /swiftshader|llvmpipe|software/i.test(name);
 
+/**
+ * How a scene renders on this renderer. prebaked: a software renderer shows the prebaked still instead of ray tracing,
+ * unless the tier is forced. gasLite: a software renderer on the animated tier (in practice a forced high) drops the heavy gas detail.
+ */
+export function renderPath(tier: Exclude<Tier, "none">, forced: boolean, software: boolean) {
+  return { prebaked: software && !forced, gasLite: software && TIER_CONFIG[tier].animated };
+}
+
 export function readTierEnv(): TierEnv {
   let webgl2 = false;
   let renderer: string | null = null;
@@ -60,7 +68,7 @@ export function shouldDowngrade(frameTimesMs: number[]): boolean {
 
 /**
  * animated: ray marching every frame (high) vs one progressive still frame (low, still).
- * startScale: traced resolution as a fraction of the drawing buffer. geodesicSteps / diskSamples: per-ray budgets.
+ * startScale: traced resolution as a fraction of the viewport in CSS pixels. geodesicSteps / diskSamples: per-ray budgets.
  * Raster motion (interactive stars, transitions) is separate: everything but still moves.
  */
 export const TIER_CONFIG: Record<

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { isSoftwareRenderer, TIER_CONFIG, type Tier } from "./tier";
+import { isSoftwareRenderer, renderPath, TIER_CONFIG, type Tier } from "./tier";
 import { easeInOutCubic, tween } from "./tween";
 import { diveValues, makeBlackout, makeStreaks, STREAK_DEPTH, warpValues } from "./transitions";
 import { createInteractiveStars, type Pointer } from "./stars";
@@ -83,6 +83,7 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
     // Context creation or scene setup can fail even when detection said WebGL2 works; the page must still render.
     renderer?.dispose();
     console.warn("Black hole scene disabled:", e);
+    showPrebakedStill(true); // the page still gets the black hole, not just the gradient
     let disposed = false;
     return {
       setState(s) {
@@ -97,6 +98,7 @@ export function createScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none
       dispose() {
         if (disposed) return; // a later scene may own __scene by now
         disposed = true;
+        showPrebakedStill(false);
         window.__scene = IDLE();
       },
     };
@@ -110,8 +112,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
   renderer.setPixelRatio(dpr);
   const forced = new URLSearchParams(location.search).get("tier") === tier;
-  const software = isSoftwareRenderer(rendererName(renderer));
-  const prebaked = !forced && software;
+  const { prebaked, gasLite } = renderPath(tier, forced, isSoftwareRenderer(rendererName(renderer)));
   showPrebakedStill(prebaked);
 
   const scene = new THREE.Scene();
@@ -119,7 +120,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
   scene.add(camera); // so its child streaks render
   const holeWorld = new THREE.Vector3(); // the hole's spot on the z = 0 plane, where the raster camera dives
 
-  const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples, gasLite: software && cfg.animated });
+  const rm = createRaymarch(renderer, { steps: cfg.geodesicSteps, samples: cfg.diskSamples, gasLite });
   rm.setGasCamera(traceView(1, 0).pos); // the gas strata follow the home view (its position doesn't depend on aspect)
   // Phones get a lighter still frame.
   rm.setScale(!cfg.animated && window.innerWidth <= 768 ? 0.75 : cfg.startScale);
@@ -177,7 +178,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     const halfH = CAM_Z * Math.tan(THREE.MathUtils.degToRad(FOV) / 2);
     holeWorld.set((2 * f.x - 1) * halfH * camera.aspect, (1 - 2 * f.y) * halfH, 0);
     post.setHole(f.x * w, f.y * h, f.r * w);
-    rm.setSize(w, h); // CSS pixels: a HiDPI screen doesn't multiply the tracing cost
+    rm.setSize(w, h, projection(camera.aspect, TRACE_DIST, 0).tanX); // CSS pixels: a HiDPI screen doesn't multiply the tracing cost
     if (!cfg.animated) rm.setView(traceView(camera.aspect, 0), 0);
   }
 
@@ -233,7 +234,7 @@ function liveScene(canvas: HTMLCanvasElement, tier: Exclude<Tier, "none">, rende
     last = now;
     layer.update(dt, pointer, camera);
     trace(dtMs, now);
-    post.render(bloom, { time, animated: cfg.animated, ring: 1 - diveAmt });
+    post.render(bloom, { time, animated: cfg.animated, ring: 1 - THREE.MathUtils.smoothstep(diveAmt, 0, 0.15) }); // the streaks stay at the home hole, so leave early
     dirty = false;
     window.__scene.frame++;
     if (moving || owed()) raf = requestAnimationFrame(tick);

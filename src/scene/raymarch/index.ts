@@ -35,6 +35,7 @@ const traceFrag = /* glsl */ `
   uniform mat3 uCamBasis;
   uniform vec4 uProj; // shift.xy, tan.xy
   uniform float uPixel;
+  uniform float uStarPixel;
   varying vec2 vUv;
 
   const float B_CRIT = ${B_CRIT.toFixed(5)}; // shadow radius (critical impact parameter)
@@ -69,7 +70,7 @@ const showFrag = /* glsl */ `
 `;
 
 /**
- * Ray-traced black hole layer. Traces into its own render target at `scale` of the drawing buffer;
+ * Ray-traced black hole layer. Traces into its own render target at `scale` of the viewport in CSS pixels (not device pixels);
  * `display` is a full-screen quad (premultiplied) that shows the target in the main scene.
  */
 export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts) {
@@ -80,6 +81,7 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
     uCamBasis: { value: new THREE.Matrix3() },
     uProj: { value: new THREE.Vector4() },
     uPixel: { value: 0.001 },
+    uStarPixel: { value: 0.001 }, // uPixel of the home view: the dive widens the view, but the star grid must not reshuffle
     // R2 gas hook: the disk's strata frame (disk.glsl.ts), set once from the home camera by setGasCamera.
     uGasCam: { value: new THREE.Vector3(0, 0, 40) },
     uGasUp: { value: new THREE.Vector3(0, 1, 0) },
@@ -114,6 +116,7 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
   let cssW = 1;
   let cssH = 1;
   let scale = 1;
+  let homeTan = 1; // tanX of the home (undived) view
   let row = 0; // progressive cursor, rows done from the top
   let bandRows = 16;
   let minDelta = Infinity; // pacing baseline: the display's frame interval
@@ -123,6 +126,7 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
   function resizeTarget() {
     const w = Math.max(1, Math.round(cssW * scale));
     const h = Math.max(1, Math.round(cssH * scale));
+    uniforms.uStarPixel.value = (2 * homeTan) / w;
     if (w === target.width && h === target.height) return;
     target.setSize(w, h);
     row = 0;
@@ -157,10 +161,14 @@ export function createRaymarch(renderer: THREE.WebGLRenderer, opts: RaymarchOpts
     resetPacing() {
       minDelta = Infinity;
     },
-    /** Viewport size in CSS pixels: the traced resolution is this times the scale, independent of device pixel ratio. A real change restarts a still frame. */
-    setSize(w: number, h: number) {
+    /**
+     * Viewport size in CSS pixels: the traced resolution is this times the scale, independent of device pixel ratio. A real change restarts a still frame.
+     * `homeTanX`: the home view's tanX at this aspect; it fixes the star grid's pixel size.
+     */
+    setSize(w: number, h: number, homeTanX: number) {
       cssW = w;
       cssH = h;
+      homeTan = homeTanX;
       resizeTarget();
     },
     setScale(s: number) {

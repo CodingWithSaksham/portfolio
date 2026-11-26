@@ -17,6 +17,16 @@ test("createScene without WebGL does not throw and keeps __scene usable", () => 
   expect(window.__scene).toEqual(IDLE);
 });
 
+test("a failed scene setup shows the prebaked still, and dispose clears it", () => {
+  const root = document.documentElement;
+  const h = createScene(document.createElement("canvas"), "high");
+  expect(root.dataset.sceneStill).toBe("prebaked");
+  expect(root.style.getPropertyValue("--still")).toContain("blackhole-still");
+  h.dispose();
+  expect(root.dataset.sceneStill).toBeUndefined();
+  expect(root.style.getPropertyValue("--still")).toBe("");
+});
+
 test("after dispose, setState, setParticles and a second dispose leave __scene alone", () => {
   const h = createScene(document.createElement("canvas"), "still");
   h.dispose();

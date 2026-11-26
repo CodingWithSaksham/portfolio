@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createProbe, downgradeTo } from "../../src/SceneCanvas";
+import { createProbe, downgradeTo, gateOnTraced } from "../../src/SceneCanvas";
 import type { Tier } from "../../src/scene/tier";
 
 const slow = Array(60).fill(40); // 25 fps
@@ -27,7 +27,7 @@ function run(deltas: number[], tier: Tier = "high", forced = false) {
   return null;
 }
 
-const warmup = Array(10).fill(16); // skipped shader-compile frames
+const warmup = Array(10).fill(16); // skipped first traced frames
 
 test("probe: fast frames keep high at the start scale", () => {
   expect(run([...warmup, ...Array(200).fill(16)])).toEqual({ tier: "high", frames: 40, scales: [] });
@@ -62,4 +62,31 @@ test("probe: forced high steps the scale but never downgrades", () => {
 
 test("probe: stalls (hidden tab) are not counted", () => {
   expect(run([...warmup, ...Array(40).fill(5000)])).toBeNull();
+});
+
+/** Feeds (delta, traced) pairs through the traced gate; returns the verdict and scales, or null if it never finished. */
+function runGated(frames: [number, number][]) {
+  const scales: number[] = [];
+  const frame = gateOnTraced(createProbe("high", false, (s) => scales.push(s)));
+  for (const [d, t] of frames) {
+    const r = frame(d, t);
+    if (r) return { tier: r, scales };
+  }
+  return null;
+}
+
+test("probe gate: fast frames with no trace (compiling, display faded out) are never judged", () => {
+  expect(runGated(Array.from({ length: 400 }, () => [16, 0]))).toBeNull();
+});
+
+test("probe gate: a slow GPU is judged on traced frames only, not on the fast raster-only ones before them", () => {
+  const raster: [number, number][] = Array.from({ length: 60 }, () => [16, 0]);
+  const traced: [number, number][] = Array.from({ length: 400 }, (_, i) => [40, i + 1]);
+  expect(runGated([...raster, ...traced])).toEqual({ tier: "low", scales: [0.6, 0.5, 0.4] });
+});
+
+test("probe gate: a traced counter reset (new scene) does not stall the probe", () => {
+  const before: [number, number][] = Array.from({ length: 5 }, (_, i) => [16, 50 + i]);
+  const after: [number, number][] = Array.from({ length: 400 }, (_, i) => [40, i + 1]);
+  expect(runGated([...before, [16, 0], ...after])?.tier).toBe("low");
 });

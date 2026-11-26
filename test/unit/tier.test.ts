@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { detectTier, isSoftwareRenderer, readTierEnv, shouldDowngrade, TIER_CONFIG, type TierEnv } from "../../src/scene/tier";
+import { detectTier, isSoftwareRenderer, readTierEnv, renderPath, shouldDowngrade, TIER_CONFIG, type TierEnv } from "../../src/scene/tier";
 
 const base: TierEnv = { webgl2: true, reducedMotion: false, renderer: "NVIDIA GeForce", touch: false, width: 1280, search: "" };
 const d = (o: Partial<TierEnv>) => detectTier({ ...base, ...o });
@@ -59,4 +59,14 @@ test("readTierEnv never throws under happy-dom", () => {
   expect(typeof e.width).toBe("number");
   expect(typeof e.search).toBe("string");
   expect(e.renderer).toBeNull();
+});
+
+test("renderPath: software shows the prebaked still unless forced; gasLite only for software on the animated tier", () => {
+  for (const tier of ["high", "low", "still"] as const)
+    for (const forced of [false, true])
+      for (const software of [false, true])
+        expect(renderPath(tier, forced, software)).toEqual({
+          prebaked: software && !forced,
+          gasLite: software && tier === "high",
+        });
 });
