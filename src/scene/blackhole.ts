@@ -60,7 +60,7 @@ function rendererName(renderer: THREE.WebGLRenderer): string | null {
 
 /** Software renderers (unless the tier is forced) get the prebaked still instead of ray tracing. */
 function showPrebakedStill(on: boolean) {
-  // shortcut: CSS can key off this to show src/assets/blackhole-still.webp once R4 commits it; until then the CSS fallback shows through the empty canvas.
+  // index.css keys off this attribute to show src/assets/blackhole-still.webp (tier none uses data-scene-tier instead).
   if (on) document.documentElement.dataset.sceneStill = "prebaked";
   else delete document.documentElement.dataset.sceneStill;
 }
