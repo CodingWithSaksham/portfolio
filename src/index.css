@@ -114,6 +114,7 @@ nav a[aria-current="page"] {
 main {
   position: relative;
   z-index: 1;
+  display: flow-root; /* keeps the static hero's top margin inside main, so body's background starts at the top */
 }
 .hero {
   position: fixed;
